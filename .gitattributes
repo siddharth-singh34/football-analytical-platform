@@ -1,0 +1,2 @@
+# The migration ledger verifies the exact bytes on Windows and CI.
+supabase/migrations/*.sql -text whitespace=cr-at-eol

@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { useFootball } from '@/hooks/use-football'
+import type { FootballRow } from '@/hooks/use-football'
+import { FootballFeedState } from './live-data'
+import { scoreLabel } from '@/lib/football-display'
 import { CalendarDays, Search, Shield, Trophy, UsersRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -9,7 +13,6 @@ import { positions } from '@/lib/analytics'
 import { FilterSelect } from './filter-select'
 import type { FilterOption } from './filter-select'
 type DirectoryKind = 'players' | 'teams' | 'matches' | 'leagues'
-type DirectoryRecord = { id: string; title: string; subtitle?: string; filter: string }
 
 const directories = {
   players: {
@@ -34,15 +37,17 @@ const directories = {
   },
 } satisfies Record<DirectoryKind, { title: string; singular: string; icon: typeof Shield; filterLabel: string; description: string; choices: readonly FilterOption[] }>
 
-export function DirectoryPage({ kind, records = [] }: { kind: DirectoryKind; records?: DirectoryRecord[] }) {
+export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
   const config = directories[kind]
   const Icon = config.icon
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
   const filterKey = kind === 'matches' ? 'status' : 'filter'
   const filter = params.get(filterKey) ?? ''
 
   function setFilter(value: string) {
+    setPage(1)
     setParams((current) => {
       const next = new URLSearchParams(current)
       if (value) next.set(filterKey, value)
@@ -50,16 +55,22 @@ export function DirectoryPage({ kind, records = [] }: { kind: DirectoryKind; rec
       return next
     }, { replace: true })
   }
-  const normalized = query.trim().toLowerCase()
-  const results = records.filter((record) => (
-    (!filter || record.filter === filter) &&
-    [record.title, record.subtitle].some((value) => value?.toLowerCase().includes(normalized))
-  ))
-  const filtered = Boolean(normalized || filter)
+  const q = query.trim()
+  const resource = kind === 'matches' ? (filter === 'result' ? 'results' : 'fixtures')
+    : kind === 'leagues' ? 'competitions' : kind === 'teams' && filter ? 'competition-teams' : kind
+  const competitions = useFootball<FootballRow>('competitions', { limit: 50 }, kind === 'teams')
+  const feed = useFootball<FootballRow>(resource, {
+    q, page, limit: 20,
+    position: kind === 'players' ? filter : undefined,
+    type: kind === 'leagues' ? filter : undefined,
+    competition_id: kind === 'teams' ? filter : undefined,
+    upcoming: kind === 'matches' && filter === 'fixture' ? 1 : undefined,
+  })
   const filterOptions: readonly FilterOption[] = kind === 'teams'
-    ? [config.choices[0], ...Array.from(new Set(records.map(({ filter }) => filter).filter(Boolean)), (value) => [value, value] as const)]
+    ? [...config.choices, ...competitions.rows.map((row) => [String(row.id), String(row.name)] as const)]
     : config.choices
-
+  const filtered = Boolean(q || filter)
+  const reset = <Button variant="outline" onClick={() => { setQuery(''); setFilter('') }}>Clear filters</Button>
   return (
     <div className="space-y-5">
       <PageHeading title={config.title} description={config.description} action={<PageLink to={`/${kind}/preview`}>Preview {config.singular} {kind === 'matches' ? 'details' : 'profile'}</PageLink>} />
@@ -69,32 +80,34 @@ export function DirectoryPage({ kind, records = [] }: { kind: DirectoryKind; rec
             Search {kind}
             <span className="relative block">
               <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4" />
-              <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${kind}`} className="h-10 bg-background pl-9 text-base sm:text-sm" />
+              <Input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} maxLength={60} placeholder={`Search ${kind}`} className="h-10 bg-background pl-9 text-base sm:text-sm" />
             </span>
           </label>
           <FilterSelect label={config.filterLabel} options={filterOptions} value={filter} onChange={setFilter} />
         </div>
-        {results.length > 0 ? (
-          <ul className="divide-y">
-            {results.map(({ id, title, subtitle }) => (
-              <li key={id}>
-                <Link to={`/${kind}/${encodeURIComponent(id)}`} className="flex items-center gap-3 rounded-md px-3 py-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
-                  <Icon aria-hidden="true" className="size-5 text-primary-text" />
-                  <span className="min-w-0">
-                    <span className="block break-words text-sm font-medium">{title}</span>
-                    {subtitle && <span className="block break-words text-xs text-muted-foreground">{subtitle}</span>}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="py-6">
-            <EmptyState
-              title={filtered && records.length ? 'No matching records' : `No ${kind} available`}
-              description={filtered && records.length ? 'Try a different search or clear the filters.' : 'This directory will populate when football data is available.'}
-              action={filtered && <Button variant="outline" onClick={() => { setQuery(''); setFilter('') }}>Clear filters</Button>}
-            />
+        <FootballFeedState {...feed}>
+          {feed.rows.length ? (
+            <ul className="divide-y">
+              {feed.rows.map((row) => (
+                <li key={String(row.id)}>
+                  <Link to={`/${kind}/${row.id}`} className="flex items-center gap-3 rounded-md px-3 py-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+                    <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-text" />
+                    <span className="min-w-0">
+                      <span className="block break-words text-sm font-medium">{kind === 'matches' ? `${row.home} vs ${row.away}` : row.name}</span>
+                      {kind === 'matches' && <span className="block text-xs text-muted-foreground">{scoreLabel({home_goals: typeof row.home_goals === 'number' ? row.home_goals : null, away_goals: typeof row.away_goals === 'number' ? row.away_goals : null})}</span>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyState title={filtered ? 'No matching records' : `No ${kind} available`} action={filtered && reset} />}
+        </FootballFeedState>
+        {filtered && (feed.error || feed.loading || feed.rows.length > 0) && <div className="mt-2">{reset}</div>}
+        {(page > 1 || feed.hasMore) && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <Button variant="outline" disabled={page === 1 || feed.loading} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span className="text-sm">Page {page}</span>
+            <Button variant="outline" disabled={!feed.hasMore || feed.loading} onClick={() => setPage(page + 1)}>Next</Button>
           </div>
         )}
       </DataCard>

@@ -1,0 +1,78 @@
+import { mock, test } from 'node:test'
+import assert from 'node:assert/strict'
+import worker, { queryFor } from '../../worker/index.mjs'
+
+const env = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' }
+const request = (path, options) => new Request('https://app.example/api/v1/' + path, options)
+
+test('results enforce completed scored records and bounded deterministic pagination', () => {
+  const query = queryFor(new URL(request('results?team_id=3&page=2&limit=5').url), 'results', env.SUPABASE_URL)
+  const params = query.upstream.searchParams
+  assert.equal(params.get('or'), '(home_id.eq.3,away_id.eq.3)')
+  assert.equal(params.get('status'), 'eq.finished')
+  assert.equal(params.get('home_goals'), 'not.is.null')
+  assert.equal(params.get('offset'), '5')
+  assert.equal(params.get('limit'), '6')
+})
+
+test('rejects unsupported routes, methods, duplicate parameters and injected search syntax', async () => {
+  assert.equal((await worker.fetch(request('secret'), env)).status, 404)
+  assert.equal((await worker.fetch(request('teams', { method: 'POST' }), env)).status, 405)
+  for (const path of ['teams?limit=999', 'teams?page=1&page=2', 'teams?q=a*,id.eq.1', 'players?select=*']) {
+    assert.equal((await worker.fetch(request(path), env)).status, 400)
+  }
+})
+
+test('uses publishable key only, reports pagination and suppresses upstream errors', async () => {
+  const fake = mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.host, 'project.supabase.co')
+    assert.equal(options.headers['Accept-Profile'], 'football_api')
+    assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY)
+    assert.equal(options.redirect, 'error')
+    return Response.json([{ id: 1 }, { id: 2 }])
+  })
+  try {
+    const result = await worker.fetch(request('teams?limit=1'), env)
+    assert.deepEqual(await result.json(), {data:[{id:1}], page:1, limit:1, hasMore:true})
+    fake.mock.mockImplementation(async () => new Response('private error text', { status: 500 }))
+    const failed = await worker.fetch(request('teams'), env)
+    assert.equal(failed.status, 502)
+    assert.doesNotMatch(await failed.text(), /private error/)
+  } finally { fake.mock.restore() }
+})
+
+test('search returns matching real player, team, and competition records', async () => {
+  const paths = []
+  const fake = mock.method(globalThis, 'fetch', async (url, options) => {
+    paths.push(new URL(url).pathname)
+    assert.equal(options.headers['Accept-Profile'], 'football_api')
+    assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY)
+    const view = new URL(url).pathname.split('/').at(-1)
+    return Response.json([{ id: paths.length, name: `${view} result` }])
+  })
+  try {
+    const response = await worker.fetch(request('search?q=arsenal&limit=8'), env)
+    assert.equal(response.status, 200)
+    assert.deepEqual((await response.json()).data.map(({ type }) => type), ['player','team','league'])
+    assert.equal(paths.length, 3)
+  } finally { fake.mock.restore() }
+})
+
+test('search rejects short, repeated, and unsupported query parameters', async () => {
+  for (const path of ['search?q=a', 'search?q=arsenal&q=chelsea', 'search?q=arsenal&offset=2']) {
+    assert.equal((await worker.fetch(request(path), env)).status, 400)
+  }
+})
+
+test('player statistics can be filtered by player ID', () => {
+  const query = queryFor(new URL(request('player-statistics?player_id=82').url), 'player-statistics', env.SUPABASE_URL)
+  assert.equal(query.upstream.searchParams.get('player_id'), 'eq.82')
+})
+
+test('statistics filters are bounded and permit a zero-minute threshold', () => {
+  const query = queryFor(new URL(request('player-statistics?competition_id=10&position=mf&minimum_minutes=0').url), 'player-statistics', env.SUPABASE_URL)
+  assert.equal(query.upstream.searchParams.get('competition_id'), 'eq.10')
+  assert.equal(query.upstream.searchParams.get('primary_position'), 'ilike.mf')
+  assert.equal(query.upstream.searchParams.get('minutes'), 'gte.0')
+  assert.throws(() => queryFor(new URL(request('player-statistics?minimum_minutes=999999').url), 'player-statistics', env.SUPABASE_URL))
+})

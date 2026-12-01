@@ -33,3 +33,4 @@ export const navigation = [
 ]
 
 export const pages = navigation.flatMap(({ items }) => items)
+export type PlatformPage = typeof pages[number]

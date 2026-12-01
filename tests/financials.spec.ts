@@ -53,7 +53,7 @@ test('finance comparison, ranking modes and scouting budgets preserve existing c
   await expect(page.getByRole('columnheader', { name: 'Annual salary' })).toBeVisible()
   await expect(page.getByText('No verified financial data available for this ranking')).toBeVisible()
   await model.selectOption('performance')
-  await expect(page.getByRole('heading', { name: 'Ranking results' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Available player metrics (not ranked)' })).toBeVisible()
 
   await page.goto('/scouting')
   await page.getByLabel('Budget currency').selectOption('USD')

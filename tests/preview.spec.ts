@@ -75,7 +75,7 @@ test('desktop and mobile navigation, keyboard search, and existing player routes
   const search = page.getByRole('dialog', { name: 'Search pages' })
   await expect(search.getByRole('searchbox')).toBeFocused()
   await search.getByRole('searchbox').fill('xyz')
-  await expect(search.getByRole('status')).toHaveText('No matching pages.')
+  await expect(search.getByRole('status')).toHaveText('Football record search is temporarily unavailable.')
   await search.getByRole('searchbox').fill('rank')
   await page.keyboard.press('Enter')
   await expect(main.getByRole('heading', { name: 'Custom rankings' })).toBeVisible()
@@ -124,8 +124,8 @@ test('comparison, ranking, scouting and persistent settings', async ({ page }) =
   await expect(main.getByText('Set at least one positive weight to normalize the total.')).toBeVisible()
   await main.getByRole('button', { name: 'Reset weights' }).click()
   await expect(main.getByText('Normalized total: 100%')).toBeVisible()
-  await main.getByRole('button', { name: 'Score', exact: true }).click()
-  await expect(main.getByRole('columnheader', { name: 'Score' })).toHaveAttribute('aria-sort', 'ascending')
+  await main.getByRole('button', { name: 'Goals', exact: true }).click()
+  await expect(main.getByRole('columnheader', { name: 'Goals' })).toHaveAttribute('aria-sort', 'ascending')
 
   await page.goto('/scouting')
   await main.getByRole('slider', { name: 'Minimum similarity' }).press('End')
@@ -161,7 +161,7 @@ test('touch targets and active tabs fit a narrow mobile viewport', async ({ brow
     await expect(active).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tablist').evaluate((list) => list.parentElement?.scrollIntoView({ block: 'center' }))
     await expect(active).toBeInViewport({ ratio: 1 })
-    for (const control of [active, page.getByRole('button', { name: 'Open navigation' }), page.getByRole('button', { name: 'Search pages' })]) {
+    for (const control of [active, page.getByRole('button', { name: 'Open navigation' }), page.getByRole('button', { name: 'Search players, teams, leagues' })]) {
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     await page.goto('/rankings')

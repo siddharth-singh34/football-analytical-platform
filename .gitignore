@@ -1,8 +1,17 @@
 # Dependencies and caches
 node_modules/
+.venv/
+.playwright-browsers/
 .vite/
 *.tsbuildinfo
 .eslintcache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.wrangler/
+supabase/.temp/
+supabase/.branches/
 
 # Build and coverage output
 dist/
@@ -14,6 +23,25 @@ vite.config.*.timestamp-*
 .env.*
 !.env.example
 *.local
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local database exports and datasets
+*.dump
+*.bak
+*.sqlite*
+*.db
+*.sql.gz
+*.sql.zip
+*.backup
+/data/
+/datasets/
+/dumps/
+/backups/
 
 # Logs and OS files
 *.log

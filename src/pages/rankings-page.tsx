@@ -6,6 +6,8 @@ import { StatTable } from '@/components/football/stat-table'
 import { Button } from '@/components/ui/button'
 import { AnalyticsFilters } from '@/components/analytics/filters'
 import { metricGroups, normalizeWeights, rankingPresets } from '@/lib/analytics'
+import { useFootball } from '@/hooks/use-football'
+import type { FootballRow } from '@/hooks/use-football'
 
 type Preset = keyof typeof rankingPresets
 
@@ -29,7 +31,17 @@ export function RankingsPage() {
   const financial = model === 'performance' ? undefined : financialModels[model]
   const [preset, setPreset] = useState<Preset | 'custom'>('balanced')
   const [position, setPosition] = useState('')
+  const [competition, setCompetition] = useState('')
+  const [season, setSeason] = useState('')
+  const [minimumMinutes, setMinimumMinutes] = useState('')
   const [weights, setWeights] = useState<number[]>([...rankingPresets.balanced.weights])
+  const statistics = useFootball<FootballRow>('player-statistics', {
+    limit: 20,
+    position: position || undefined,
+    competition_id: competition || undefined,
+    season_id: season || undefined,
+    minimum_minutes: minimumMinutes || undefined,
+  }, model === 'performance')
   const normalized = normalizeWeights(weights)
   const total = normalized.reduce((sum, weight) => sum + weight, 0)
 
@@ -46,7 +58,9 @@ export function RankingsPage() {
         <div className="mb-3 max-w-xs">
           <FilterSelect label="Ranking model" options={rankingOptions} value={model} onChange={(value) => setModel(value as RankingModel)} />
         </div>
-        <AnalyticsFilters league minutes position={position} onPositionChange={setPosition} />
+        <AnalyticsFilters league minutes position={position} onPositionChange={setPosition}
+          competition={competition} onCompetitionChange={setCompetition} season={season} onSeasonChange={setSeason}
+          minimumMinutes={minimumMinutes} onMinimumMinutesChange={setMinimumMinutes} />
       </DataCard>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <DataCard title="Metric weights" action={<Button variant="outline" onClick={() => { setPreset('balanced'); setWeights([...rankingPresets.balanced.weights]) }}><RotateCcw aria-hidden="true" /> Reset weights</Button>}>
@@ -65,7 +79,7 @@ export function RankingsPage() {
                     const value = event.currentTarget.valueAsNumber
                     setWeights(weights.map((weight, i) => i === index ? value : weight))
                     setPreset('custom')
-                  }} className="mt-2 w-full accent-primary" />
+                  }} className="mt-2 h-11 w-full accent-primary" />
               </div>
             ))}
           </div>
@@ -74,14 +88,20 @@ export function RankingsPage() {
           </p>
         </DataCard>
         <div className="min-w-0 space-y-4">
-          <DataCard title={financial?.title ?? "Ranking results"}>
-            <StatTable label="Ranking results" columns={[[ 'rank', 'Rank' ], [ 'player', 'Player' ], [ 'position', 'Position' ], [ 'minutes', 'Minutes' ], ...(financial ? [financial.column, ['status', 'Figure status'] as const] : []), [ 'score', 'Score' ]]} empty={financial ? 'No verified financial data available for this ranking' : 'No ranking results available'} />
+          <DataCard title={financial?.title ?? 'Available player metrics (not ranked)'}>
+            {financial ? <StatTable label={financial.title} columns={[[ 'player', 'Player' ], financial.column, [ 'status', 'Figure status' ]]} empty="No verified financial data available for this ranking" /> : <>
+              <p className="mb-3 text-xs text-muted-foreground">Source statistics are shown as recorded. No ranking score is generated while the verified player pool and scoring method are incomplete.</p>
+              {statistics.error && <p role="status" className="mb-2 text-sm text-muted-foreground">{statistics.error}</p>}
+              <StatTable label="Available player statistics" rows={statistics.rows}
+                columns={[[ 'player', 'Player' ],[ 'primary_position', 'Position' ],[ 'team', 'Team' ],[ 'minutes', 'Minutes' ],[ 'goals', 'Goals' ],[ 'assists', 'Assists' ],[ 'expected_goals', 'xG' ],[ 'source', 'Source' ]]}
+                empty={statistics.loading ? 'Loading player statistics' : 'No player statistics match these filters'} />
+            </>}
           </DataCard>
           <DataCard title="Scoring methodology">
             <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
               <p>Each slider sets a relative weight. Its share equals the slider value divided by the sum of all slider values. Displayed whole percentages are allocated to sum to 100% when at least one weight is positive.</p>
               {financial && <p>{financial.method}</p>}
-              <p>Season, league, position and minimum minutes define the eligible player pool. Player scoring and metric-to-category aggregation will require verified data and a defined scoring model.</p>
+              <p>Season, league, position and minimum minutes filter the available player statistics. Player scoring and metric-to-category aggregation require verified coverage and a defined scoring model.</p>
             </div>
           </DataCard>
         </div>

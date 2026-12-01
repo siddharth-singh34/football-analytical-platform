@@ -1,21 +1,45 @@
+import { useState } from 'react'
 import { FilterSelect } from '@/components/football/filter-select'
 import { Input } from '@/components/ui/input'
 import { positions } from '@/lib/analytics'
+import { useFootball } from '@/hooks/use-football'
+import type { FootballRow } from '@/hooks/use-football'
 
 const filterGrid = 'grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4'
 
-export function AnalyticsFilters({ league = false, minutes = false, position, onPositionChange }: {
+export function AnalyticsFilters({ league = false, minutes = false, position, onPositionChange,
+  competition, onCompetitionChange, season, onSeasonChange, minimumMinutes, onMinimumMinutesChange,
+}: {
   league?: boolean
   minutes?: boolean
   position?: string
   onPositionChange?: (value: string) => void
+  competition?: string
+  onCompetitionChange?: (value: string) => void
+  season?: string
+  onSeasonChange?: (value: string) => void
+  minimumMinutes?: string
+  onMinimumMinutesChange?: (value: string) => void
 }) {
+  const [localCompetition, setLocalCompetition] = useState('')
+  const [localSeason, setLocalSeason] = useState('')
+  const [localPosition, setLocalPosition] = useState('')
+  const [localMinutes, setLocalMinutes] = useState('')
+  const competitions = useFootball<FootballRow>('competitions', { limit: 50 })
+  const selectedCompetition = competition ?? localCompetition
+  const competitionOptions = competitions.rows.map((row) => [String(row.id), String(row.name)] as const)
+  const seasonFeed = useFootball<FootballRow>('seasons', {
+    limit: 50,
+    competition_id: selectedCompetition || undefined,
+  })
   return (
     <div className={filterGrid}>
-      <FilterSelect label="Season" options={[[ '', 'All seasons' ]]} />
-      <FilterSelect label={league ? 'League' : 'Competition'} options={[[ '', league ? 'All leagues' : 'All competitions' ]]} />
-      <FilterSelect label="Position" options={positions} value={position} onChange={onPositionChange} />
-      {minutes && <NumberFilter label="Minimum minutes" />}
+      <FilterSelect label="Season" options={[[ '', 'All seasons' ], ...seasonFeed.rows.map((row) => [String(row.id), String(row.season_key)] as const)]}
+        value={season ?? localSeason} onChange={(value) => { (onSeasonChange ?? setLocalSeason)(value) }} />
+      <FilterSelect label={league ? 'League' : 'Competition'} options={[[ '', league ? 'All leagues' : 'All competitions' ], ...competitionOptions]}
+        value={selectedCompetition} onChange={(value) => { (onCompetitionChange ?? setLocalCompetition)(value); (onSeasonChange ?? setLocalSeason)('') }} />
+      <FilterSelect label="Position" options={positions} value={position ?? localPosition} onChange={onPositionChange ?? setLocalPosition} />
+      {minutes && <NumberFilter label="Minimum minutes" value={minimumMinutes ?? localMinutes} onChange={onMinimumMinutesChange ?? setLocalMinutes} />}
     </div>
   )
 }

@@ -19,7 +19,7 @@ export function RootLayout() {
 
   useEffect(() => {
     const normalized = pathname.replace(/\/+$/, '') || '/'
-    const section = normalized.replace(/^(\/(?:players|teams|matches|leagues))\/preview$/, '$1')
+    const section = normalized.replace(/^(\/(?:players|teams|matches|leagues))\/(?:preview|[0-9]+)$/, '$1')
     const title = pages.find(({ path }) => path === section)?.label ?? 'Page not found'
     document.title = `${title} | Football Analytics Platform`
 
@@ -70,7 +70,7 @@ export function RootLayout() {
           </Button>
           <div className="hidden sm:block lg:hidden"><Brand /></div>
           <div className="ml-auto w-full min-w-0 max-w-sm"><GlobalSearch /></div>
-          <Button variant="outline" size="icon-lg" className="size-10 shrink-0 bg-background/60" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+          <Button variant="outline" size="icon-lg" className="size-11 shrink-0 bg-background/60" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
             {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </Button>
         </header>

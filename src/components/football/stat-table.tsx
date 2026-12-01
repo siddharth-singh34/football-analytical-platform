@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from './presentation'
 
-type StatRow = Record<string, string | number>
+type StatRow = Record<string, string | number | null>
 type StatColumn = readonly [key: string, label: string]
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel(), sortFns })

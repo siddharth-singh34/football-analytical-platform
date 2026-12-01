@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { FilterSelect } from '@/components/football/filter-select'
 import { currencyOptions } from '@/lib/financials'
-import { AnalyticsFilters, NumberFilter, UnavailablePlayerSelect } from '@/components/analytics/filters'
+import { AnalyticsFilters, NumberFilter } from '@/components/analytics/filters'
 import { DataCard, PageHeading, PageLink, SectionTabs } from '@/components/football/presentation'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { StatTable } from '@/components/football/stat-table'
+import { useFootball } from '@/hooks/use-football'
+import type { FootballRow } from '@/hooks/use-football'
 
 const budgetFields = [
   ['marketValue', 'Maximum market value'],
@@ -57,8 +59,21 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
   similar?: Candidate[]; replacements?: Candidate[]; talent?: Candidate[]
 }) {
   const [threshold, setThreshold] = useState(70)
+  const [target, setTarget] = useState('')
   const [currency, setCurrency] = useState('EUR')
   const [budgets, setBudgets] = useState<Partial<Record<BudgetField, string>>>({})
+  const [position, setPosition] = useState('')
+  const [competition, setCompetition] = useState('')
+  const [season, setSeason] = useState('')
+  const [minimumMinutes, setMinimumMinutes] = useState('')
+  const players = useFootball<FootballRow>('players', { limit: 50 })
+  const eligible = useFootball<FootballRow>('player-statistics', {
+    limit: 20,
+    position: position || undefined,
+    competition_id: competition || undefined,
+    season_id: season || undefined,
+    minimum_minutes: minimumMinutes || undefined,
+  })
 
   function withinBudget({ finances }: Candidate) {
     return budgetFields.every(([field]) => {
@@ -73,7 +88,8 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
       <PageHeading title="Scouting" description="Set criteria for finding similar players, evaluating replacement candidates, or discovering young talent." action={<PageLink to="/compare">Open player comparison</PageLink>} />
       <DataCard title="Scouting criteria">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UnavailablePlayerSelect label="Target player" />
+          <FilterSelect label="Target player" value={target} onChange={setTarget}
+            options={[[ '', players.rows.length ? 'Select a player' : 'No players available' ], ...players.rows.map((row) => [String(row.id), String(row.name)] as const)]} />
           <NumberFilter label="Maximum age" />
           <div className="min-w-0 sm:col-span-2">
             <label htmlFor="similarity-threshold" className="flex justify-between gap-2 text-xs font-medium text-muted-foreground">
@@ -83,7 +99,9 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
               onChange={(event) => setThreshold(event.currentTarget.valueAsNumber)} className="mt-3 w-full accent-primary" />
           </div>
         </div>
-        <div className="mt-4"><AnalyticsFilters minutes /></div>
+        <div className="mt-4"><AnalyticsFilters minutes position={position} onPositionChange={setPosition}
+          competition={competition} onCompetitionChange={setCompetition} season={season} onSeasonChange={setSeason}
+          minimumMinutes={minimumMinutes} onMinimumMinutesChange={setMinimumMinutes} /></div>
       </DataCard>
       <DataCard title="Financial filters" action={<Button variant="outline" onClick={() => setBudgets({})}>Clear financial filters</Button>}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -99,6 +117,12 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
         { id: 'replacement', label: 'Replacements', content: <DataCard title="Replacement recommendations"><CandidateTable title="Replacement recommendations" view="replacement" candidates={replacements.filter((candidate) => (candidate.score ?? -1) >= threshold && withinBudget(candidate))} empty="A target player and verified football data are required for recommendations" /></DataCard> },
         { id: 'talent', label: 'Young talent', content: <DataCard title="Young talent discovery"><CandidateTable title="Young talent" view="talent" candidates={talent.filter(withinBudget)} empty="No young talent records available" /></DataCard> },
       ]} />
+      <DataCard title="Available player data">
+        <p className="mb-3 text-xs leading-relaxed text-muted-foreground">These records reflect the selected filters. Similarity scores and recommendations remain unavailable until a validated model and complete inputs exist.</p>
+        {eligible.error ? <p role="status" className="py-4 text-sm text-muted-foreground">{eligible.error}</p> : <StatTable label="Filtered player statistics" rows={eligible.rows}
+          columns={[[ 'player','Player' ],[ 'primary_position','Position' ],[ 'team','Team' ],[ 'season_id','Season' ],[ 'minutes','Minutes' ],[ 'goals','Goals' ],[ 'assists','Assists' ],[ 'source','Source' ]]}
+          empty={eligible.loading ? 'Loading player data' : 'No player statistics match these filters'} />}
+      </DataCard>
       <DataCard title="How to read similarity">
         <p className="text-sm leading-relaxed text-muted-foreground">The threshold defines the lowest similarity score to include once a scoring model and verified player data are available. Candidate scores will need context about the metrics used and how they were measured.</p>
       </DataCard>

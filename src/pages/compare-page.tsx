@@ -13,6 +13,8 @@ import { positions } from '@/lib/analytics'
 import { CompareEmpty } from '@/components/analytics/compare-empty'
 import { metricGroups } from '@/lib/analytics'
 import type { ComparisonRow } from '@/components/analytics/comparison-chart'
+import { useFootball } from '@/hooks/use-football'
+import type { FootballRow } from '@/hooks/use-football'
 
 const ComparisonChart = lazy(() => import('@/components/analytics/comparison-chart'))
 const unavailable: ComparisonRow[] = []
@@ -22,27 +24,62 @@ const noPlayers: PlayerOption[] = []
 const colors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)']
 const defaultMetrics = ['Goals', 'Assists', 'Completed passes', 'Successful take-ons', 'Tackles won', 'Progressive passes']
 
-export function ComparePage({ data = unavailable, players = noPlayers, financials }: { data?: ComparisonRow[]; players?: PlayerOption[]; financials?: FinancialComparison[] }) {
+export function ComparePage({ data = unavailable, players: suppliedPlayers = noPlayers, financials }: { data?: ComparisonRow[]; players?: PlayerOption[]; financials?: FinancialComparison[] }) {
   const [search] = useSearchParams()
   const [position, setPosition] = useState('')
   const [competition, setCompetition] = useState('')
   const [picks, setPicks] = useState<Partial<Record<number, { player: string; season: string }>>>(() => {
     const candidate = search.get('player')
-    return candidate && players.some(({ id }) => id === candidate) ? { 0: { player: candidate, season: '' } } : {}
+    return candidate && /^[1-9][0-9]{0,8}$/.test(candidate) ? { 0: { player: candidate, season: '' } } : {}
   })
-  const competitions = Array.from(new Set(players.map((player) => player.competition))).sort()
   const [slots, setSlots] = useState([0, 1])
   const [metrics, setMetrics] = useState(defaultMetrics)
   const [selectedFinancialMetrics, setSelectedFinancialMetrics] = useState<FinancialMetric[]>([...financialMetrics])
   const [scope, setScope] = useState('season')
   const [mode, setMode] = useState('total')
+  const directory = useFootball<FootballRow>('players', { limit: 50 })
+  const competitionFeed = useFootball<FootballRow>('competitions', { limit: 50 })
+  const pool = useFootball<FootballRow>('player-statistics', { limit: 50, position: position || undefined, competition_id: competition || undefined })
+  const seasonFeed = useFootball<FootballRow>('seasons', { limit: 50, competition_id: competition || undefined })
+  const statFeeds = [
+    useFootball<FootballRow>('player-statistics', { player_id: Number(picks[0]?.player) || undefined, competition_id: competition || undefined, position: position || undefined, limit: 50 }, Boolean(picks[0]?.player)),
+    useFootball<FootballRow>('player-statistics', { player_id: Number(picks[1]?.player) || undefined, competition_id: competition || undefined, position: position || undefined, limit: 50 }, Boolean(picks[1]?.player)),
+    useFootball<FootballRow>('player-statistics', { player_id: Number(picks[2]?.player) || undefined, competition_id: competition || undefined, position: position || undefined, limit: 50 }, Boolean(picks[2]?.player)),
+    useFootball<FootballRow>('player-statistics', { player_id: Number(picks[3]?.player) || undefined, competition_id: competition || undefined, position: position || undefined, limit: 50 }, Boolean(picks[3]?.player)),
+  ]
+  const players = suppliedPlayers.length ? suppliedPlayers : directory.rows.map((row) => ({
+    id: String(row.id), label: String(row.name), position: String(row.primary_position ?? ''), competition: '', seasons: [],
+  }))
+  const poolPlayers = new Set(pool.rows.map((row) => String(row.player_id)))
+  const selectablePlayers = competition || position ? players.filter(({ id }) => poolPlayers.has(id)) : players
+  const competitions = competitionFeed.rows.map((row) => [String(row.id), String(row.name)] as const)
   const availableSlot = colors.findIndex((_, index) => !slots.includes(index))
 
   function toggleMetric(metric: string) {
     setMetrics((current) => current.includes(metric) ? current.filter((entry) => entry !== metric) : [...current, metric])
   }
 
-  const rows = data.filter(({ metric }) => metrics.includes(metric))
+  const selectedStatRows: (FootballRow & { selected_player: string; selected_slot: string })[] = slots.flatMap((slot) => statFeeds[slot].rows
+    .filter((entry) => !picks[slot]?.season || String(entry.season_id) === picks[slot]?.season)
+    .map((entry) => ({ ...entry, selected_player: players.find(({ id }) => id === picks[slot]?.player)?.label ?? String(entry.player ?? ''), selected_slot: String(slot) })))
+  const fieldForMetric: Record<string, string> = {
+    Goals: 'goals', Assists: 'assists', Passes: 'passes', Shots: 'shots', Tackles: 'tackles', Saves: 'saves',
+    'Expected goals': 'expected_goals', 'Expected assists': 'expected_assists',
+  }
+  const liveRows = mode === 'percentile' || scope !== 'season' ? [] : metrics.filter((metric) => fieldForMetric[metric]).map((metric) => {
+    const row: ComparisonRow = { metric }
+    slots.forEach((slot) => {
+      const candidates = selectedStatRows.filter((item) => item.selected_slot === String(slot))
+      const candidate = candidates.length === 1 ? candidates[0] : undefined
+      const value = candidate?.[fieldForMetric[metric]]
+      const minutes = candidate?.minutes
+      if (typeof value === 'number' && (mode !== 'per90' || (typeof minutes === 'number' && minutes > 0))) {
+        row[String(slot)] = mode === 'per90' ? value * 90 / Number(minutes) : value
+      }
+    })
+    return row
+  }).filter((row) => slots.filter((slot) => typeof row[String(slot)] === 'number').length > 1)
+  const rows = data.length ? data.filter(({ metric }) => metrics.includes(metric)) : liveRows
   const series = slots.map((slot) => ({ id: String(slot), label: players.find(({ id }) => id === picks[slot]?.player)?.label ?? `Player ${slot + 1}`, color: colors[slot] }))
 
   function chart(kind: 'radar' | 'bars') {
@@ -69,7 +106,7 @@ export function ComparePage({ data = unavailable, players = noPlayers, financial
           <FilterSelect label="Statistics mode" value={mode} onChange={setMode} options={[[ 'total', 'Total' ], [ 'per90', 'Per 90' ], [ 'percentile', 'Percentile' ]]} />
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <FilterSelect label="Competition" options={[[ '', 'All competitions' ], ...competitions.map((name) => [name, name] as const)]} value={competition} onChange={setCompetition} />
+          <FilterSelect label="Competition" options={[[ '', 'All competitions' ], ...competitions]} value={competition} onChange={setCompetition} />
           <FilterSelect label="Position" options={positions} value={position} onChange={setPosition} />
         </div>
       </DataCard>
@@ -77,8 +114,7 @@ export function ComparePage({ data = unavailable, players = noPlayers, financial
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
           {slots.map((slot) => {
             const current = picks[slot]
-            const profile = players.find(({ id }) => id === current?.player)
-            const eligible = players.filter((player) => (
+            const eligible = selectablePlayers.filter((player) => (
               player.id === current?.player ||
               ((!position || position === player.position) && (!competition || competition === player.competition) &&
                 !slots.some((other) => other !== slot && picks[other]?.player === player.id))
@@ -94,12 +130,16 @@ export function ComparePage({ data = unavailable, players = noPlayers, financial
                 </div>
                 <FilterSelect label={`Player ${slot + 1} selection`} options={[[ '', eligible.length ? 'Select player' : 'No players available' ], ...eligible.map(({ id, label }) => [id, label] as const)]}
                   value={current?.player ?? ''} onChange={(player) => setPicks({ ...picks, [slot]: { player, season: '' } })} />
-                {scope === 'season' && <FilterSelect label={`Player ${slot + 1} season`} options={[[ '', profile?.seasons.length ? 'Select season' : 'No seasons available' ], ...(profile?.seasons.map((year) => [year, year] as const) ?? [])]}
+                {scope === 'season' && <FilterSelect label={`Player ${slot + 1} season`} options={[[ '', seasonFeed.rows.length ? 'All seasons' : 'No seasons available' ], ...seasonFeed.rows.map((row) => [String(row.id), String(row.season_key)] as const)]}
                   value={current?.season ?? ''} onChange={(season) => setPicks({ ...picks, [slot]: { player: current?.player ?? '', season } })} />}
               </div>
             )
           })}
         </div>
+      </DataCard>
+      <DataCard title="Selected players' source statistics">
+        <p className="mb-3 text-xs leading-relaxed text-muted-foreground">Source rows are shown individually. Multiple club or provider rows are not combined, and percentile comparisons require a verified player cohort.</p>
+        <StatTable label="Selected player statistics" rows={selectedStatRows} columns={[[ 'selected_player','Player' ],[ 'season_id','Season ID' ],[ 'team','Team' ],[ 'minutes','Minutes' ],[ 'goals','Goals' ],[ 'assists','Assists' ],[ 'passes','Passes' ],[ 'shots','Shots' ],[ 'expected_goals','xG' ],[ 'expected_assists','xA' ],[ 'source','Source' ]]} empty={slots.some((slot) => picks[slot]?.player) ? 'No statistics available for the selected players' : 'Select players to view verified source statistics'} />
       </DataCard>
       <div className={showingFinancials ? "min-w-0" : "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]"}>
         <DataCard title={showingFinancials ? "Financial comparison" : `${viewTitle} comparison / ${scale}`}>

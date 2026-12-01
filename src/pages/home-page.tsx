@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { FootballChart } from '@/components/football/football-chart'
 import { FootballPitch } from '@/components/football/football-pitch'
 import { DataCard, PageLink } from '@/components/football/presentation'
-import { StatTable } from '@/components/football/stat-table'
+import { LiveFixtures, LiveTable } from '@/components/football/live-data'
 import { standingsColumns } from '@/lib/stat-columns'
 
 const shortcuts = [
@@ -32,15 +32,15 @@ export function HomePage() {
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <DataCard title="Recent results" empty="No recent results available" action={<PageLink to="/matches?status=result">View results</PageLink>} />
-        <DataCard title="Upcoming fixtures" empty="No upcoming fixtures available" action={<PageLink to="/matches?status=fixture">View fixtures</PageLink>} />
+        <DataCard title="Recent results" action={<PageLink to="/matches?status=result">View results</PageLink>}><LiveFixtures result /></DataCard>
+        <DataCard title="Upcoming fixtures" action={<PageLink to="/matches?status=fixture">View fixtures</PageLink>}><LiveFixtures filters={{ upcoming: 1 }} /></DataCard>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <DataCard title="League standings" action={<PageLink to="/leagues">Browse leagues</PageLink>}>
-          <StatTable label="Overview league standings" columns={standingsColumns} empty="No league standings available" />
+          <LiveTable resource="standings" label="Overview league standings" columns={standingsColumns} empty="No league standings available" />
         </DataCard>
-        <DataCard title="Top performers" empty="No player performance data available" action={<PageLink to="/players">Browse players</PageLink>} />
+        <DataCard title="Player season statistics" action={<PageLink to="/players">Browse players</PageLink>}><LiveTable resource="player-statistics" label="Player season statistics" columns={[[ "player","Player" ],[ "goals","Goals" ],[ "assists","Assists" ]]} empty="No player performance data available" /></DataCard>
       </div>
 
       <DataCard title="Performance trends"><FootballChart label="Overview performance trends" data={[]} /></DataCard>
