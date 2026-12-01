@@ -60,9 +60,20 @@ export function queryFor(url, entity, host) {
       params.set('primary_position', 'ilike.' + value)
     } else if (key === 'type' && entity === 'competitions' && ['league','cup'].includes(value)) {
       params.set('competition_type', 'eq.' + value)
+    } else if (key === 'date' && ['fixtures','results'].includes(entity)) {
+      const day = new Date(value + 'T00:00:00Z')
+      if (!/^[2-9][0-9]{3}-\d{2}-\d{2}$/.test(value) ||
+          !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) {
+        throw new Error('Invalid match date')
+      }
+      // Hong Kong has used UTC+08:00 throughout the supported archive.
+      const start = Date.parse(value + 'T00:00:00+08:00')
+      day.setUTCDate(day.getUTCDate() + 1)
+      params.append('kickoff_at', 'gte.' + new Date(start).toISOString())
+      params.append('kickoff_at', 'lt.' + new Date(day.getTime() - 8 * 3600000).toISOString())
     } else if (key === 'upcoming' && entity === 'fixtures' && value === '1') {
       if (!url.searchParams.has('status')) params.set('status', 'in.(scheduled,timed,unknown)')
-      params.set('kickoff_at', 'gte.' + new Date(Math.floor(Date.now()/300000)*300000).toISOString())
+      params.append('kickoff_at', 'gte.' + new Date(Math.floor(Date.now()/300000)*300000).toISOString())
     } else throw new Error('Invalid filter')
   }
   if (entity === 'results') {

@@ -69,6 +69,19 @@ test('player statistics can be filtered by player ID', () => {
   assert.equal(query.upstream.searchParams.get('player_id'), 'eq.82')
 })
 
+test('match dates use Hong Kong midnight boundaries in UTC', () => {
+  for (const entity of ['fixtures', 'results']) {
+    const query = queryFor(new URL(request(`${entity}?date=2026-07-19`).url), entity, env.SUPABASE_URL)
+    assert.deepEqual(query.upstream.searchParams.getAll('kickoff_at'), [
+      'gte.2026-07-18T16:00:00.000Z',
+      'lt.2026-07-19T16:00:00.000Z',
+    ])
+  }
+  const upcoming = queryFor(new URL(request('fixtures?upcoming=1&date=2026-07-19').url), 'fixtures', env.SUPABASE_URL)
+  assert.equal(upcoming.upstream.searchParams.getAll('kickoff_at').length, 3)
+  assert.throws(() => queryFor(new URL(request('fixtures?date=2026-02-30').url), 'fixtures', env.SUPABASE_URL))
+})
+
 test('statistics filters are bounded and permit a zero-minute threshold', () => {
   const query = queryFor(new URL(request('player-statistics?competition_id=10&position=mf&minimum_minutes=0').url), 'player-statistics', env.SUPABASE_URL)
   assert.equal(query.upstream.searchParams.get('competition_id'), 'eq.10')

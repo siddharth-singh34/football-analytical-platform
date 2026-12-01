@@ -25,7 +25,9 @@ OpenFootball is CC0. Show the OpenLigaDB credit for its records and review ODbL 
 
 The Worker exposes same-origin `GET /api/v1/` endpoints for `competitions`, `seasons`, `teams`, `competition-teams`, `players`, `fixtures`, `results`, `standings`, `team-statistics`, `player-statistics`, `match-team-statistics`, `match-player-statistics`, `goal-events`, `sources`, and `search`. Filters are allow-listed; pagination is bounded to 50 records. Search covers player, team, and competition names. Responses use short public cache lifetimes and generic errors. Only the curated `football_api` schema is exposed to Supabase's anonymous role; private financial, identity-mapping, update, and ingestion tables stay inaccessible.
 
-The SPA calls `/api/v1/` on the same origin. Vite alone does not run the Worker. For an end-to-end local API check, build assets, configure the local Worker bindings, and run Wrangler; production/preview deployment is still a manual step.
+The SPA calls `/api/v1/` on the same origin. Vite alone does not run the Worker. For an end-to-end local API check, build assets, configure the local Worker bindings, and run Wrangler. Cloudflare Workers Builds deploys the connected production branch. Retry a failed build from the corrected commit so it uses the current Wrangler configuration.
+
+The platform displays kickoff and import timestamps in Hong Kong time. The `fixtures` and `results` endpoints accept a `date=YYYY-MM-DD` filter for a Hong Kong calendar day and query UTC timestamp boundaries. Scheduled refreshes run at 06:17 and 15:17 HKT (22:17 and 07:17 UTC).
 
 ## Checks
 

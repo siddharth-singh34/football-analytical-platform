@@ -17,7 +17,7 @@ export function DataSourcesPage() {
           </div>
         </div>
 
-        <LiveTable resource="sources" label="Football providers" columns={[[ 'name','Provider' ],[ 'last_updated','Last import (UTC)' ],[ 'license_notes','Licensing' ]]} empty="No data providers connected" />
+        <LiveTable resource="sources" label="Football providers" columns={[[ 'name','Provider' ],[ 'last_updated','Last import (HKT)' ],[ 'license_notes','Licensing' ]]} empty="No data providers connected" />
       </DataCard>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
         <DataCard title="Competition coverage">

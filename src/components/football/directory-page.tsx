@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useFootball } from '@/hooks/use-football'
 import type { FootballRow } from '@/hooks/use-football'
 import { FootballFeedState } from './live-data'
-import { scoreLabel } from '@/lib/football-display'
+import { formatFootballTime, scoreLabel } from '@/lib/football-display'
 import { CalendarDays, Search, Shield, Trophy, UsersRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,7 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
   const config = directories[kind]
   const Icon = config.icon
   const [query, setQuery] = useState('')
+  const [matchDate, setMatchDate] = useState('')
   const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
   const filterKey = kind === 'matches' ? 'status' : 'filter'
@@ -65,12 +66,13 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
     type: kind === 'leagues' ? filter : undefined,
     competition_id: kind === 'teams' ? filter : undefined,
     upcoming: kind === 'matches' && filter === 'fixture' ? 1 : undefined,
+    date: kind === 'matches' ? matchDate : undefined,
   })
   const filterOptions: readonly FilterOption[] = kind === 'teams'
     ? [...config.choices, ...competitions.rows.map((row) => [String(row.id), String(row.name)] as const)]
     : config.choices
-  const filtered = Boolean(q || filter)
-  const reset = <Button variant="outline" onClick={() => { setQuery(''); setFilter('') }}>Clear filters</Button>
+  const filtered = Boolean(q || filter || matchDate)
+  const reset = <Button variant="outline" onClick={() => { setQuery(''); setMatchDate(''); setFilter('') }}>Clear filters</Button>
   return (
     <div className="space-y-5">
       <PageHeading title={config.title} description={config.description} action={<PageLink to={`/${kind}/preview`}>Preview {config.singular} {kind === 'matches' ? 'details' : 'profile'}</PageLink>} />
@@ -84,6 +86,13 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
             </span>
           </label>
           <FilterSelect label={config.filterLabel} options={filterOptions} value={filter} onChange={setFilter} />
+          {kind === 'matches' && <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
+            Match date (HKT)
+            <Input type="date" min="2000-01-01" value={matchDate} onChange={(event) => {
+              setMatchDate(event.currentTarget.validity.valid ? event.currentTarget.value : '')
+              setPage(1)
+            }} />
+          </label>}
         </div>
         <FootballFeedState {...feed}>
           {feed.rows.length ? (
@@ -95,6 +104,7 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
                     <span className="min-w-0">
                       <span className="block break-words text-sm font-medium">{kind === 'matches' ? `${row.home} vs ${row.away}` : row.name}</span>
                       {kind === 'matches' && <span className="block text-xs text-muted-foreground">{scoreLabel({home_goals: typeof row.home_goals === 'number' ? row.home_goals : null, away_goals: typeof row.away_goals === 'number' ? row.away_goals : null})}</span>}
+                      {kind === 'matches' && <span className="block text-xs text-muted-foreground">{formatFootballTime(row.kickoff_at)}</span>}
                     </span>
                   </Link>
                 </li>

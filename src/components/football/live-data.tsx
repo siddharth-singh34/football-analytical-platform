@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { DataSkeleton, EmptyState } from './presentation'
 import { StatTable } from './stat-table'
-import { scoreLabel } from '@/lib/football-display'
+import { formatFootballTime, scoreLabel } from '@/lib/football-display'
 import { useFootball } from '@/hooks/use-football'
 import type { Fixture, FootballRow } from '@/hooks/use-football'
 
@@ -36,7 +36,10 @@ export function LiveFixtures({ result = false, filters = {} }: {
           {feed.rows.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <Link className="min-w-0 break-words rounded-sm text-sm font-medium hover:underline" to={`/matches/${row.id}`}>{row.home} vs {row.away}</Link>
-              <div className="text-xs text-muted-foreground">{result ? scoreLabel(row) : (row.kickoff_at ? new Date(row.kickoff_at).toLocaleString() : 'Kickoff unavailable')}</div>
+              <div className="text-xs text-muted-foreground">
+                {result && <span className="mr-2">{scoreLabel(row)}</span>}
+                <span>{formatFootballTime(row.kickoff_at)}</span>
+              </div>
               <div className="w-full text-xs text-muted-foreground"><SourceCredit source={row.source} /></div>
             </li>
           ))}
@@ -58,7 +61,11 @@ export function LiveTable({ resource, filters = {}, label, columns, empty }: {
     <FootballFeedState {...feed}>
       <StatTable label={label} columns={columns} empty={empty} rows={feed.rows.map((row) =>
         Object.fromEntries(Object.entries(row).filter((entry): entry is [string, string | number] => entry[1] !== null))
-      )} renderValue={(column, value) => column === 'source' && typeof value === 'string' ? <SourceCredit source={value} /> : value} />
+      )} renderValue={(column, value) => {
+        if (column === 'source' && typeof value === 'string') return <SourceCredit source={value} />
+        if (column === 'last_updated') return formatFootballTime(value, 'Unavailable')
+        return value
+      }} />
     </FootballFeedState>
   )
 }

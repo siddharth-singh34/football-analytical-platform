@@ -15,7 +15,9 @@ RESOURCE = 'scheduler/ucl/2026'
 def run(conn, client):
     before = check_storage(conn)
     previous = conn.execute("""
-      select u.upstream_reference, now()-u.finished_at < interval '6 days'
+      select u.upstream_reference,
+             (now() at time zone 'Asia/Hong_Kong')::date -
+             (u.finished_at at time zone 'Asia/Hong_Kong')::date < 6
       from football.data_updates u join football.data_sources d on d.id=u.source_id
       where d.code='openligadb' and u.resource=%s and u.status='succeeded'
       order by u.id desc limit 1

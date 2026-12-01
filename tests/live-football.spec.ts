@@ -6,7 +6,7 @@ test('live results navigate to source-attributed match, and unavailable scores s
     const url = new URL(route.request().url())
     let data: Record<string, string | number | null>[] = []
     if (url.pathname.endsWith('/results')) data = [
-      { id: 12, home: 'Home club', away: 'Away club', home_goals:0, away_goals:1, source:'openligadb' },
+      { id: 12, home: 'Home club', away: 'Away club', home_goals:0, away_goals:1, kickoff_at:'2026-07-18T16:30:00Z', source:'openligadb' },
     ]
     if (url.pathname.endsWith('/fixtures') && url.searchParams.get('id') === '12') data = [
       { id:12, home:'Home club', away:'Away club', home_goals:null, away_goals:null, kickoff_at:null, source:'openligadb' },
@@ -18,6 +18,7 @@ test('live results navigate to source-attributed match, and unavailable scores s
   })
   await page.goto('/')
   await expect(page.getByText('0 - 1', { exact:true })).toBeVisible()
+  await expect(page.getByText(/19 Jul 2026.*00:30 HKT/)).toBeVisible()
   await page.getByRole('link', { name:'Home club vs Away club' }).click()
   await expect(page.getByRole('heading', { name:'Home club vs Away club' })).toBeVisible()
   await expect(page.getByText('Score unavailable', { exact:true })).toBeVisible()

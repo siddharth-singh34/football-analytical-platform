@@ -6,6 +6,7 @@ import { DataCard, EmptyState, PageHeading, PageLink, SectionTabs } from '@/comp
 import { FilterSelect } from '@/components/football/filter-select'
 import { FootballFeedState, LiveFixtures, LiveTable, SourceCredit } from '@/components/football/live-data'
 import { PlayerFinancials } from '@/components/financials/player-financials'
+import { formatFootballTime } from '@/lib/football-display'
 
 type Kind = 'leagues' | 'teams' | 'players' | 'matches'
 const resourceFor = { leagues: 'competitions', teams: 'teams', players: 'players', matches: 'fixtures' }
@@ -44,7 +45,7 @@ export function FootballDetails({ kind }: { kind: Kind }) {
   return (
     <div className="space-y-4">
       <PageLink to={`/${kind}`}>Back to {kind}</PageLink>
-      <PageHeading title={title} description={row && kind === 'matches' ? (row.kickoff_at ? new Date(String(row.kickoff_at)).toLocaleString() : 'Kickoff unavailable') : 'Explore available records and source attribution.'} />
+      <PageHeading title={title} description={row && kind === 'matches' ? formatFootballTime(row.kickoff_at) : 'Explore available records and source attribution.'} />
       <FootballFeedState {...feed}>
         {row ? <>
           {row.source && <p className="text-xs text-muted-foreground">Data source <SourceCredit source={String(row.source)} /></p>}
