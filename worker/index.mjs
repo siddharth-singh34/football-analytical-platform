@@ -85,14 +85,24 @@ export function queryFor(url, entity, host) {
 }
 
 async function fetchRows(query, env) {
+  const signal = AbortSignal.timeout(7000)
+  const headers = {
+    apikey: env.SUPABASE_PUBLISHABLE_KEY.trim(),
+    'Accept-Profile': 'football_api',
+    Accept: 'application/json',
+  }
   let response
-  try {
-    response = await fetch(query.upstream.href, {
+  // Retry only failed connections on these read-only requests, within one deadline.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
       // Never forward the key to a redirect target.
-      redirect: 'manual', signal: AbortSignal.timeout(7000),
-      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY.trim(), 'Accept-Profile': 'football_api', Accept: 'application/json' },
-    })
-  } catch {
+      response = await fetch(query.upstream.href, { redirect: 'manual', signal, headers })
+      break
+    } catch {
+      if (signal.aborted) break
+    }
+  }
+  if (!response) {
     throw Object.assign(new Error('Could not contact the data gateway'), { code: 'DATA_GATEWAY_UNREACHABLE' })
   }
   if (!response.ok) {

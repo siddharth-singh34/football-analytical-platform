@@ -62,6 +62,23 @@ test('search returns matching real player, team, and competition records', async
   } finally { fake.mock.restore() }
 })
 
+test('retries a transient connection error with the same deadline', async () => {
+  let signal
+  let calls = 0
+  const fake = mock.method(globalThis, 'fetch', async (_url, options) => {
+    if (++calls === 1) {
+      signal = options.signal
+      throw new TypeError('Network connection lost')
+    }
+    assert.equal(options.signal, signal)
+    return Response.json([{ id: 1 }])
+  })
+  try {
+    assert.equal((await worker.fetch(request('teams'), env)).status, 200)
+    assert.equal(calls, 2)
+  } finally { fake.mock.restore() }
+})
+
 test('search rejects short, repeated, and unsupported query parameters', async () => {
   for (const path of ['search?q=a', 'search?q=arsenal&q=chelsea', 'search?q=arsenal&offset=2']) {
     assert.equal((await worker.fetch(request(path), env)).status, 400)
