@@ -1,7 +1,7 @@
 {
-  "name": "football-analytics-platform",
+  "name": "football-analytical-platform",
   "main": "worker/index.mjs",
-  "compatibility_date": "2026-12-02",
+  "compatibility_date": "2026-07-01",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
