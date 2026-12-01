@@ -85,10 +85,15 @@ export function queryFor(url, entity, host) {
 }
 
 async function fetchRows(query, env) {
-  const response = await fetch(query.upstream, {
-    redirect: 'error', signal: AbortSignal.timeout(7000),
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, 'Accept-Profile': 'football_api' },
-  })
+  let response
+  try {
+    response = await fetch(query.upstream.href, {
+      redirect: 'error', signal: AbortSignal.timeout(7000),
+      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY.trim(), 'Accept-Profile': 'football_api', Accept: 'application/json' },
+    })
+  } catch {
+    throw Object.assign(new Error('Could not contact the data gateway'), { code: 'DATA_GATEWAY_UNREACHABLE' })
+  }
   if (!response.ok) {
     const failure = new Error('Upstream query failed')
     failure.status = response.status
@@ -100,8 +105,10 @@ async function fetchRows(query, env) {
     else failure.code = 'DATA_UPSTREAM_ERROR'
     throw failure
   }
-  const rows = await response.json()
-  if (!Array.isArray(rows)) throw new Error('Invalid upstream response')
+  const rows = await response.json().catch(() => null)
+  if (!Array.isArray(rows)) {
+    throw Object.assign(new Error('Invalid upstream response'), { code: 'DATA_INVALID_RESPONSE' })
+  }
   return rows
 }
 

@@ -25,7 +25,8 @@ test('rejects unsupported routes, methods, duplicate parameters and injected sea
 
 test('uses publishable key only, reports pagination and suppresses upstream errors', async () => {
   const fake = mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url.host, 'project.supabase.co')
+    assert.equal(typeof url, 'string')
+    assert.equal(new URL(url).host, 'project.supabase.co')
     assert.equal(options.headers['Accept-Profile'], 'football_api')
     assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY)
     assert.equal(options.redirect, 'error')
