@@ -38,6 +38,9 @@ test('uses publishable key only, reports pagination and suppresses upstream erro
     const failed = await worker.fetch(request('teams'), env)
     assert.equal(failed.status, 502)
     assert.doesNotMatch(await failed.text(), /private error/)
+    fake.mock.mockImplementation(async () => Response.json({ code: 'PGRST106', message: 'private schema details' }, { status: 406 }))
+    const missingSchema = await worker.fetch(request('teams'), env)
+    assert.deepEqual(await missingSchema.json(), { error: 'Football data temporarily unavailable', code: 'DATA_SCHEMA_UNAVAILABLE' })
   } finally { fake.mock.restore() }
 })
 

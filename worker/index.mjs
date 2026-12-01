@@ -17,8 +17,8 @@ const entities = {
 }
 
 const common = { 'X-Content-Type-Options': 'nosniff' }
-const error = (message, status, headers) =>
-  Response.json({ error: message }, { status, headers: { ...common, 'Cache-Control': 'no-store', ...headers } })
+const error = (message, status, headers, code) =>
+  Response.json({ error: message, code }, { status, headers: { ...common, 'Cache-Control': 'no-store', ...headers } })
 
 export function queryFor(url, entity, host) {
   const [order, ids, search] = entities[entity]
@@ -92,6 +92,12 @@ async function fetchRows(query, env) {
   if (!response.ok) {
     const failure = new Error('Upstream query failed')
     failure.status = response.status
+    const details = await response.json().catch(() => null)
+    if (details?.code === 'PGRST106') failure.code = 'DATA_SCHEMA_UNAVAILABLE'
+    else if (details?.code === '42501') failure.code = 'DATA_ACCESS_DENIED'
+    else if (response.status === 401 || response.status === 403) failure.code = 'DATA_GATEWAY_REJECTED'
+    else if (response.status === 429) failure.code = 'DATA_RATE_LIMITED'
+    else failure.code = 'DATA_UPSTREAM_ERROR'
     throw failure
   }
   const rows = await response.json()
@@ -155,7 +161,8 @@ export default {
       if (cache && ctx) ctx.waitUntil(cache.put(key, output.clone()).catch(() => undefined))
       return output
     } catch (failure) {
-      return error('Football data temporarily unavailable', failure?.status === 429 ? 503 : 502)
+      return error('Football data temporarily unavailable', failure?.status === 429 ? 503 : 502,
+        undefined, failure?.code ?? 'DATA_RESPONSE_UNAVAILABLE')
     }
   },
 }
