@@ -88,7 +88,8 @@ async function fetchRows(query, env) {
   let response
   try {
     response = await fetch(query.upstream.href, {
-      redirect: 'error', signal: AbortSignal.timeout(7000),
+      // Never forward the key to a redirect target.
+      redirect: 'manual', signal: AbortSignal.timeout(7000),
       headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY.trim(), 'Accept-Profile': 'football_api', Accept: 'application/json' },
     })
   } catch {

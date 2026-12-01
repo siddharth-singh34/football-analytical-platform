@@ -29,7 +29,7 @@ test('uses publishable key only, reports pagination and suppresses upstream erro
     assert.equal(new URL(url).host, 'project.supabase.co')
     assert.equal(options.headers['Accept-Profile'], 'football_api')
     assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY)
-    assert.equal(options.redirect, 'error')
+    assert.equal(options.redirect, 'manual')
     return Response.json([{ id: 1 }, { id: 2 }])
   })
   try {
