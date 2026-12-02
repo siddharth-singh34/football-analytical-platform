@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 import json
@@ -12,9 +13,8 @@ from zipfile import ZipFile
 from football_api_diagnostics import ROOT, NoRedirect, git_secret_safe
 from football_ingest import read_secret
 from football_ingestion.database import connect, verify_foundation, storage_bytes, import_batch
-from football_ingestion.model import unique_fixtures
+from football_ingestion.model import Fixture, Team, identity, unique_fixtures
 from football_ingestion.providers import Batch, PROVIDERS, TARGETS_BY_CODE, OPEN_LEAGUES, normalize_open
-from dataclasses import replace
 
 SNAPSHOTS = {
     'football.json': 'e6744429ee395bc86f247348c6184bb08d4eb361',
@@ -23,6 +23,15 @@ SNAPSHOTS = {
 }
 EDITIONS = {'WC': (2022, 2026), 'EC': (2020, 2024)}
 DOMESTIC = {**OPEN_LEAGUES, 'BSA': ('br.1', None), 'CL': ('uefa.cl', None)}
+BACKFILL = {
+    'CL': ('champions-league','abfaeddc2ee3d14f99ecc163c9ddb46cb4d67cef',
+           {2020:125,2021:125,2022:125,2023:125,2025:189}),
+    'BSA': ('south-america','f51b2dcf5e0fab9f0abd5206ab8c24a413e67277',
+            dict.fromkeys(range(2021,2025),380)),
+}
+DAY = re.compile(r'^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) (\d{1,2})(?: (20\d{2}))?$')
+SCORE_LINE = re.compile(r'^(?:\d\d:\d\d\s+)?(.+?)\s+v\s+(.+?)\s+(\d{1,2})-(\d{1,2})\b(.*)$')
+MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 
 
 def download(repo, revision):
@@ -77,6 +86,96 @@ def prepare(archives, code, year):
         return None
     reference = f'https://raw.githubusercontent.com/openfootball/{repo}/{revision}/{path}'
     return Batch(league,f'{league}:{season}',reference,fixtures)
+
+
+def parse_fixture_text(text, code, year):
+    """Read scored fixtures from the pinned Football.TXT layouts."""
+    rows=[]
+    day=None
+    round_label=None
+    expected_year=year
+    previous_month=None
+    for raw in text.splitlines():
+        line=raw.strip()
+        if not line or line.startswith(('=','#')):
+            continue
+        if line.startswith('▪'):
+            round_label=line[1:].strip()
+            continue
+        if match:=DAY.fullmatch(line.strip('[]')):
+            month=MONTHS.index(match[1])+1
+            if match[3]:
+                expected_year=int(match[3])
+            elif code=='CL':
+                # A UEFA season spans late summer through the following spring.
+                expected_year=year+int(month<7)
+            elif previous_month==12 and month==1:
+                expected_year+=1
+            day=date(expected_year,month,int(match[2]))
+            previous_month=month
+            continue
+        if not (match:=SCORE_LINE.fullmatch(line)):
+            if ' v ' in line:
+                raise ValueError(f'Unexpected scored fixture line in {code} {year}: {line}')
+            continue
+        if day is None or round_label is None:
+            raise ValueError(f'Missing fixture date or round in {code} {year}')
+        home,away=(Team(label,label) for label in match.group(1,2))
+        goals=(int(match[3]),int(match[4]))
+        suffix=match[5].lower()
+        if re.match(r'^\s*(?:a\.e\.t\.|pen\.|on pens)',suffix) and 'a.e.t.' not in suffix:
+            actual=re.search(r'\((\d{1,2})-(\d{1,2})',suffix)
+            if not actual:
+                raise ValueError(f'Missing played score before shoot-out in {code} {year}')
+            goals=(int(actual[1]),int(actual[2]))
+        rows.append(Fixture(identity(home.key,away.key,round_label),home,away,day,None,'finished',*goals,round_label))
+    fixtures=unique_fixtures(rows)
+    if len(fixtures)!=len(rows):
+        raise ValueError(f'Duplicate fixture in {code} {year}')
+    return fixtures
+
+
+def backfill(conn, through, dry_run=False):
+    from football_core import team_key, unique_index
+    for code,(repo,revision,years) in BACKFILL.items():
+        candidates=conn.execute("""
+          select t.name,e.external_id from football.external_ids e join football.teams t on t.id=e.team_id
+          join football.data_sources d on d.id=e.source_id
+          where d.code='openfootball' and exists (
+            select from football.season_teams st join football.seasons s on s.id=st.season_id
+            join football.competitions c on c.id=s.competition_id where st.team_id=t.id and c.slug=%s)
+        """,(code.lower(),)).fetchall()
+        mapped=unique_index((team_key(name),key) for name,key in candidates)
+        names={key:name for name,key in candidates}
+        def resolve(name):
+            key=mapped.get(team_key(name),name)
+            return Team(key,names.get(key,name))
+        with download(repo,revision) as archive:
+            for year,expected in years.items():
+                if year>through:
+                    continue
+                season=str(year) if code=='BSA' else f'{year}-{(year+1)%100:02}'
+                path=f'brazil/{year}_br1.txt' if code=='BSA' else f'{season}/cl.txt'
+                text=archive.read(f'{repo}-{revision}/{path}').decode('utf-8-sig')
+                raw=parse_fixture_text(text,code,year)
+                aliases={}
+                for row in raw:
+                    for team in (row.home,row.away):
+                        resolved=resolve(team.name)
+                        aliases[team.name]=resolved.key
+                # A reviewed archive must never merge two distinct clubs in the same season.
+                if len(set(aliases.values()))!=len(aliases) or len(raw)!=expected:
+                    raise ValueError(f'Fixture or team validation failed for {code} {year}')
+                if dry_run:
+                    print(code,year,'verified fixtures',len(raw),'teams',len(aliases),flush=True)
+                    continue
+                rows=[replace(row,home=resolve(row.home.name),away=resolve(row.away.name)) for row in raw]
+                league=DOMESTIC[code][0]
+                batch=Batch(league,f'{league}:{season}',f'https://raw.githubusercontent.com/openfootball/{repo}/{revision}/{path}',rows)
+                changes,_,_,size,offset=import_batch(
+                    conn,'openfootball',PROVIDERS['openfootball'],code,TARGETS_BY_CODE[code][0],year,batch,rows,1000,None,True,
+                )
+                print(code,year,'fixtures',offset,'inserted',changes.get('matches',0),'database bytes',size,flush=True)
 
 
 def report(conn, scopes):
@@ -160,6 +259,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port',type=int,choices=(5432,6543))
     parser.add_argument('--through',type=int,default=date.today().year)
+    parser.add_argument('--cc0-backfill',action='store_true',help='Fill the nine missing seasons from the pinned Football.TXT archives')
+    parser.add_argument('--dry-run',action='store_true',help='Validate the archive and team mappings without importing')
     args=parser.parse_args()
     if not git_secret_safe():
         raise SystemExit('.env.local must be ignored and untracked.')
@@ -167,6 +268,12 @@ def main():
     try:
         with connect(read_secret('DATABASE_URL'),args.port) as conn:
             verify_foundation(conn,ROOT)
+            if args.cc0_backfill:
+                stage='CC0 fixture archive backfill'
+                backfill(conn,args.through,args.dry_run)
+                return
+            if args.dry_run:
+                parser.error('--dry-run requires --cc0-backfill')
             stage='licensed archive downloads'
             archives={repo:download(repo,revision) for repo,revision in SNAPSHOTS.items()}
             coverage={}

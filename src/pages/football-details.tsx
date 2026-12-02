@@ -1,4 +1,4 @@
-import { useParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 import { useState } from 'react'
 import { useFootball } from '@/hooks/use-football'
 import type { Fixture, FootballRow } from '@/hooks/use-football'
@@ -8,7 +8,7 @@ import { FootballFeedState, LiveFixtures, LiveTable, SourceCredit } from '@/comp
 import { FootballChart } from '@/components/football/football-chart'
 import { EntityImage } from '@/components/football/entity-image'
 import { PlayerFinancials } from '@/components/financials/player-financials'
-import { formatFootballTime } from '@/lib/football-display'
+import { formatFixtureTime } from '@/lib/football-display'
 
 type Kind = 'leagues' | 'teams' | 'players' | 'matches'
 type Match = Fixture & { home_id: number; away_id: number }
@@ -19,11 +19,16 @@ const citation = ['attribution_url','Attribution'] as const
 const teamColumns = [['team','Team'], ['played','Played'], ['goals_for','Goals for'], ['goals_against','Goals against'], ['clean_sheets','Clean sheets'], source] as const
 const squadColumns = [['player','Player'], ['shirt_number','No.'], ['position','Position'], ['nationality_code','Nationality'], ['club_name','Listed club'], source, citation] as const
 const playerColumns = [
-  ['player','Player'], ['team','Team'], ['season_key','Season'], ['appearances','Apps'], ['minutes','Minutes'],
+  ['player','Player'], ['team','Team'], ['competition','Competition'], ['season_label','Season'], ['appearances','Apps'], ['minutes','Minutes'],
   ['goals','Goals'], ['assists','Assists'], ['goals_per_90','Goals / 90'], ['assists_per_90','Assists / 90'],
   ['goals_percentile','Goal percentile'], ['assists_percentile','Assist percentile'], ['expected_goals','xG'],
   ['expected_assists','xA'], ['passes','Passes'], ['shots','Shots'], ['dribbles','Dribbles'], ['tackles','Tackles'], ['saves','Saves'],
-  ['minutes_method','Minutes method'], ['methodology','Method'], source, citation, ['assists_url','Assists / minutes source'],
+  ['minutes_method','Minutes method'], ['methodology','Method'], source, ['last_updated','Updated (HKT)'], citation,
+  ['assists_url','Assist source'], ['minutes_url','Minutes source'],
+] as const
+const matchLogColumns = [
+  ['kickoff_at','Kickoff (HKT)'], ['match','Match'], ['competition','Competition'], ['season_label','Season'], ['score','Score'],
+  ['minutes','Minutes'], ['events','Events'], ['minutes_method','Minutes method'], source,
 ] as const
 const fixtureColumns = [['home','Home'],['home_goals','HG'],['away_goals','AG'],['away','Away'],['kickoff_at','Kickoff (HKT)'], source] as const
 const standingsColumns = [
@@ -40,7 +45,7 @@ function LeagueDetails({ id }: { id: number }) {
       {season ? (
         <div className="space-y-4">
           <div className="max-w-xs"><FilterSelect label="Season" value={season} onChange={setSelected}
-            options={feed.rows.map((row) => [String(row.id), String(row.season_key)] as const)} /></div>
+            options={feed.rows.map((row) => [String(row.id), String(row.season_label ?? row.season_key)] as const)} /></div>
           <SectionTabs label="Competition views" sections={[
             { id: 'fixtures', label: 'Fixtures', content: <DataCard title="Fixture archive"><LiveTable resource="fixtures" filters={{season_id:season}} label="Season fixtures" columns={fixtureColumns} empty="No fixtures in this season archive" /></DataCard> },
             { id: 'results', label: 'Results', content: <DataCard title="Historical results"><LiveTable resource="results" filters={{season_id:season}} label="Season results" columns={fixtureColumns} empty="No scored results in this season archive" /></DataCard> },
@@ -108,11 +113,9 @@ function TeamDetails({ id }: { id: number }) {
 function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
   const roster = useFootball<FootballRow>('squads',{player_id:id,limit:50})
   const [season, setSeason] = useState('')
-  const competitions = useFootball<FootballRow>('competitions',{limit:50},roster.rows.length>1)
-  const names = new Map(competitions.rows.map(item => [item.id, item.name]))
   const seasonOptions = new Map(roster.rows.map(item => {
-    const name = names.get(item.competition_id)
-    return [String(item.season_id), name ? `${name} · ${item.season_key}` : String(item.season_key)]
+    const label = item.season_label ?? item.season_key
+    return [String(item.season_id), item.competition ? `${item.competition} · ${label}` : String(label)]
   }))
   const recent = roster.rows.find(item => item.club_name)
   const birth = typeof row.born_on === 'string' ? row.born_on : ''
@@ -132,7 +135,7 @@ function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {profile.map(([label,value]) => <div className="min-w-0 break-words" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-sm">{value ?? 'Unavailable'}</dd></div>)}
           </dl>
-          {recent && <p className="mt-3 text-xs text-muted-foreground">Club snapshot: {recent.season_key}. Transfers may have occurred since publication.</p>}
+          {recent && <p className="mt-3 text-xs text-muted-foreground">Club snapshot: {recent.season_label ?? recent.season_key}. Transfers may have occurred since publication.</p>}
           {row.height_cm && row.height_url && <a className="mt-2 inline-block text-xs underline" href={String(row.height_url)}>Height source: {row.height_source}</a>}
         </div>
       </div>
@@ -146,7 +149,10 @@ function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
         <p className="mb-3 text-sm text-muted-foreground">Per 90 values require recorded minutes. Percentiles require at least 20 players in the same position, season and source with at least 450 minutes.</p>
         <LiveTable resource="player-statistics" filters={{player_id:id,season_id:season || undefined}} label="Player statistics" columns={playerColumns} empty="No published player statistics available" />
       </DataCard> },
-      { id:'squads',label:'Squad history',content:<DataCard title="Squad history"><LiveTable resource="squads" filters={{player_id:id}} label="Squad history" columns={[[ 'season_key','Season' ],[ 'team','Team' ],...squadColumns.slice(1)]} empty="No verified squad entries available" /></DataCard> },
+      { id:'matches',label:'Match log',content:<DataCard title="Player match log">
+        <LiveTable resource="player-match-log" filters={{player_id:id}} label="Player match log" columns={matchLogColumns} empty="No verified match appearances or events available" />
+      </DataCard> },
+      { id:'squads',label:'Squad history',content:<DataCard title="Squad history"><LiveTable resource="squads" filters={{player_id:id}} label="Squad history" columns={[[ 'season_label','Season' ],[ 'competition','Competition' ],[ 'team','Team' ],...squadColumns.slice(1)]} empty="No verified squad entries available" /></DataCard> },
       { id:'financials',label:'Financials',content:<PlayerFinancials/> },
     ]}/>
   </>
@@ -197,11 +203,14 @@ export function FootballDetails({ kind }: { kind: Kind }) {
   const numeric = Number(id)
   const feed = useFootball<FootballRow>(resourceFor[kind], { id, limit: 1 }, valid)
   const row = feed.rows[0]
+  const redirect = useFootball<FootballRow>('player-redirects', { id, limit:1 },
+    kind === 'players' && valid && !row && !feed.loading && !feed.error)
+  if (redirect.rows[0]?.player_id) return <Navigate replace to={`/players/${redirect.rows[0].player_id}`} />
   const title = kind === 'matches' && row ? `${row.home} vs ${row.away}` : String(row?.name ?? 'Football details')
   return (
     <div className="space-y-4">
       <PageLink to={`/${kind}`}>Back to {kind}</PageLink>
-      <PageHeading title={title} description={row && kind === 'matches' ? formatFootballTime(row.kickoff_at) : 'Explore available records and source attribution.'} />
+      <PageHeading title={title} description={row && kind === 'matches' ? formatFixtureTime(row.kickoff_at,row.match_date) : 'Explore available records and source attribution.'} />
       <FootballFeedState {...feed}>
         {row ? <>
           {(kind === 'teams' || kind === 'leagues') && <EntityImage kind={kind} row={row} />}
@@ -210,7 +219,7 @@ export function FootballDetails({ kind }: { kind: Kind }) {
           {kind === 'teams' && <TeamDetails key={numeric} id={numeric} />}
           {kind === 'players' && <PlayerDetails key={numeric} id={numeric} row={row} />}
           {kind === 'matches' && <MatchDetails id={numeric} row={row} />}
-        </> : <EmptyState title="Record unavailable" />}
+        </> : <FootballFeedState {...redirect}><EmptyState title="Record unavailable" /></FootballFeedState>}
       </FootballFeedState>
     </div>
   )

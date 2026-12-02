@@ -48,5 +48,6 @@ export type Fixture = {
   home_goals: number | null
   away_goals: number | null
   kickoff_at: string | null
+  match_date?: string | null
   source: string
 }

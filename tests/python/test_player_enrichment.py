@@ -6,10 +6,27 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from football_player_media import file_title, licensed_media
-from football_tournament_stats import nominal_lineup_minutes, parse_wiki
+from football_tournament_stats import infer_minutes, nominal_lineup_minutes, parse_wiki
 
 
 class PlayerEnrichment(unittest.TestCase):
+    def test_partial_lineups_need_independent_appearance_totals(self):
+        lineup={'starter':[{'name':f'Player {i}'} for i in range(11)],'subs':[]}
+        fixtures=[
+            {'team1':'Home','team2':'Away','score':[0,0],'lineup':[lineup,{}],'bookings':[[],[]]},
+            {'team1':'Home','team2':'Away','score':[1,0]},
+        ]
+        roster=[{'team':1,'name':'Player 0','player_id':42}]
+        linked=lambda row,*_: (99,*row['score']) if row is fixtures[0] else None
+        teams={'Home':1,'Away':2}
+        match,totals=infer_minutes(fixtures,teams.get,linked,roster,{})
+        self.assertEqual(match,[{'match':99,'team':1,'player':42,'minutes':90}])
+        self.assertEqual(totals,[])
+        evidence='https://example.test/source'
+        _,totals=infer_minutes(fixtures,teams.get,linked,roster,{(1,42):(1,evidence)})
+        self.assertEqual(totals,[{'team':1,'player':42,'minutes':90,'appearances':1,'evidence':evidence}])
+        _,totals=infer_minutes(fixtures,teams.get,linked,roster,{(1,42):(2,evidence)})
+        self.assertEqual(totals,[])
     def test_commons_accepts_attributed_license_and_rejects_restricted_images(self):
         info = {
             'mime': 'image/jpeg',

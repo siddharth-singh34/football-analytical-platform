@@ -57,3 +57,11 @@ Apply migrations `20261202000800` and `20261202000900` before publishing the upg
 The tournament job links explicit published observations to unique identities within an edition. Unlisted assists stay null. Lineup-derived World Cup playing time excludes stoppage time and is aggregated only for teams with coherent time records for every scored match in the archive.
 
 The media job matches player Wikidata IDs and exact club placements, then checks the Commons file page, reuse license, author and restrictions before writing image URLs. It stores attribution metadata without downloading images to the database. Reruns resume from the local cache. Use `--max-requests` to bound new checks or `--store-only` to retry database writes using cached checks. See the [quality audit](../../phase-4-quality-audit.md) for source revisions and coverage.
+
+## Phase 4 remediation
+
+After applying migrations `20261202001000` and `20261202001100`, use the historical job's `--cc0-backfill` flag to add the nine pinned Football.TXT seasons. Pass `--dry-run` to validate the archive counts and team mappings first. Archive dates with unknown kickoff timezones stay date-only.
+
+The tournament statistics job repairs the 2022 and 2026 World Cup records and pilots detailed player ingestion only for Premier League and Bundesliga 2025/26. The pilot uses the pinned OpenFootball CC0 archive. A player's season minutes require complete mapped lineups or an exact match with a separately published appearance count for the same player, team and season. Per-90 values require a matching numerator. Percentiles use at least 20 distinct players with comparable observations.
+
+Pass `--wikidata-limit` to check additional, already mapped player identities for a Commons portrait. All candidates go through the same file-level licence and attribution checks. See the [remediation report](../../phase-4-remediation.md) for measured coverage and source decisions.

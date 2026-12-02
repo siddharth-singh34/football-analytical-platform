@@ -80,14 +80,20 @@ test('player profile shows source-attributed assists and falls back when a licen
       license_url: 'https://creativecommons.org/licenses/by-sa/4.0/', license_name: 'CC BY-SA 4.0',
     }]
     if (url.pathname.endsWith('/squads')) data = [
-      { player_id: 21, season_id: 4, season_key: '2024', competition_id: 2, club_name: 'Example Club' },
-      { player_id: 21, season_id: 3, season_key: '2020', competition_id: 2, club_name: 'Former Club' },
+      { player_id: 21, season_id: 4, season_label: '2024/25', competition: 'Example League', club_name: 'Example Club' },
+      { player_id: 21, season_id: 3, season_label: '2020/21', competition: 'Example League', club_name: 'Former Club' },
     ]
     if (url.pathname.endsWith('/competitions')) data = [{ id: 2, name: 'Example Cup' }]
     if (url.pathname.endsWith('/player-statistics') && url.searchParams.get('season_id') === '4') data = [{
-      player_id: 21, player: 'Example Player', season_key: '2024', goals: null, assists: 4,
+      player_id: 21, player: 'Example Player', season_label: '2024/25', competition:'Example League', goals: null, assists: 4,
+      minutes: 360, assists_per_90: 1, last_updated: '2026-07-18T16:30:00Z',
       assists_url: 'https://en.wikipedia.org/wiki/UEFA_Euro_2024_statistics?oldid=1368094475',
     }]
+    if (url.pathname.endsWith('/player-match-log')) data = [{
+      match_id:12, match:'Example Club vs Visiting Club', season_label:'2024/25', competition:'Example League',
+      minutes:72, match_date:'2025-03-15', events:'66′ Goal', source:'openfootball',
+    }]
+    if (url.pathname.endsWith('/fixtures')) data = [{ id:12, home:'Example Club', away:'Visiting Club' }]
     await route.fulfill({ json: { data, hasMore: false } })
   })
   await page.goto('/players/21')
@@ -97,7 +103,17 @@ test('player profile shows source-attributed assists and falls back when a licen
   await page.getByLabel('Player season').selectOption('4')
   const statistics = page.getByRole('table', { name: 'Player statistics' })
   await expect(statistics.getByRole('cell', { name: '4', exact: true })).toBeVisible()
+  await expect(statistics.getByRole('cell', { name: '2024/25', exact: true })).toBeVisible()
+  await expect(statistics.getByRole('cell', { name: 'Example League' })).toBeVisible()
+  await expect(statistics.getByRole('cell', { name: /19 Jul 2026.*00:30 HKT/ })).toBeVisible()
   await expect(statistics.getByRole('link', { name: 'Source revision' })).toHaveAttribute('href', /oldid=1368094475/)
   await expect(statistics.getByRole('cell', { name: '—', exact: true }).first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('tab',{name:'Match log'}).click()
+  const log = page.getByRole('table',{name:'Player match log'})
+  await expect(log.getByRole('cell',{name:'66′ Goal'})).toBeVisible()
+  await expect(log.getByRole('cell',{name:'72',exact:true})).toBeVisible()
+  await expect(log.getByRole('cell',{name:/15 Mar 2025.*time unavailable/})).toBeVisible()
+  await log.getByRole('link',{name:'Example Club vs Visiting Club'}).click()
+  await expect(page).toHaveURL(/\/matches\/12$/)
 })

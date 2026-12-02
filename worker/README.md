@@ -23,11 +23,11 @@ OpenFootball is CC0. Show the OpenLigaDB credit for its records and review ODbL 
 
 ## Read API
 
-The Worker exposes same-origin `GET /api/v1/` endpoints for `competitions`, `seasons`, `teams`, `competition-teams`, `players`, `fixtures`, `results`, `standings`, `team-statistics`, `player-statistics`, `match-team-statistics`, `match-player-statistics`, `goal-events`, `sources`, and `search`. Filters are allow-listed; pagination is bounded to 50 records. Search covers player, team, and competition names. Responses use short public cache lifetimes and generic errors. Only the curated `football_api` schema is exposed to Supabase's anonymous role; private financial, identity-mapping, update, and ingestion tables stay inaccessible.
+The Worker exposes same-origin `GET /api/v1/` endpoints for `competitions`, `seasons`, `teams`, `competition-teams`, `players`, `fixtures`, `results`, `standings`, `team-statistics`, `player-statistics`, `match-team-statistics`, `match-player-statistics`, `goal-events`, `sources`, and `search`. The `player-match-log` endpoint requires `player_id` and supports an optional `season_id`. The `player-redirects` endpoint requires an old profile `id`. Filters are allow-listed and pagination is bounded to 50 records. Search covers player, team and competition names. Responses use short public cache lifetimes and generic errors. Only the curated `football_api` schema is exposed to Supabase's anonymous role.
 
 The SPA calls `/api/v1/` on the same origin. Vite alone does not run the Worker. For an end-to-end local API check, build assets, configure the local Worker bindings, and run Wrangler. Cloudflare Workers Builds deploys the connected production branch. Retry a failed build from the corrected commit so it uses the current Wrangler configuration.
 
-The platform displays kickoff and import timestamps in Hong Kong time. The `fixtures` and `results` endpoints accept a `date=YYYY-MM-DD` filter for a Hong Kong calendar day and query UTC timestamp boundaries. Scheduled refreshes run at 06:17 and 15:17 HKT (22:17 and 07:17 UTC).
+The platform displays kickoff and import timestamps in Hong Kong time. The `fixtures` and `results` endpoints filter `date=YYYY-MM-DD` by the Hong Kong date of a known kickoff, or by the archive's stated date when the kickoff time is unknown. Scheduled refreshes run at 06:17 and 15:17 HKT (22:17 and 07:17 UTC).
 
 ## Checks
 

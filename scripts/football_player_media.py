@@ -23,6 +23,7 @@ from football_ingest import read_secret
 from football_ingestion.database import check_storage, connect, verify_foundation
 
 COMMONS = 'https://commons.wikimedia.org/w/api.php'
+WIKIDATA = 'https://www.wikidata.org/w/api.php'
 ARCHIVE_CITATION = 'https://github.com/florentfougeres/OpenFootballBase-Data/releases/tag/data-1.38.0'
 OPENFOOTBALL = 'https://github.com/openfootball/players'
 IMAGE_HOSTS = {'upload.wikimedia.org','thumb.wikimedia.org'}
@@ -243,22 +244,86 @@ def store_images(conn,images,cache):
         print(key,'licensed',len(rows),'inserted',changed,flush=True)
 
 
+def wikidata_players(conn, limit):
+    return conn.execute("""
+      select e.external_id,p.id,max(s.start_year)
+      from football.external_ids e join football.players p on p.id=e.player_id
+      join football.data_sources d on d.id=e.source_id
+      join football.player_squads ps on ps.player_id=p.id join football.seasons s on s.id=ps.season_id
+      where d.code='openfootballbase' and e.external_id ~ '^Q[1-9][0-9]*$'
+        and not exists(select from football.entity_media m where m.player_id=p.id)
+      group by e.external_id,p.id order by max(s.start_year) desc,p.id limit %s
+      """,(limit,)).fetchall()
+
+
+def wikidata_portraits(players):
+    """Use the structured P18 claim only as a candidate for Commons verification."""
+    output=[]
+    for batch in batched(players,35):
+        query=urlencode(dict(action='wbgetentities',format='json',props='claims',maxlag=5,
+                             ids='|'.join(p[0] for p in batch)))
+        request=Request(WIKIDATA+'?'+query,headers={'User-Agent':USER_AGENT})
+        try:
+            for attempt in range(3):
+                with build_opener(NoRedirect()).open(request,timeout=18) as response:
+                    raw=response.read(8_000_001)
+                    retry=response.headers.get('Retry-After','')
+                if len(raw)>8_000_000:
+                    raise ValueError('Wikidata batch exceeds its size cap')
+                payload=json.loads(raw)
+                error=payload.get('error',{}).get('code')
+                if error!='maxlag':
+                    break
+                if attempt<2:
+                    if retry.isdecimal() and int(retry)>60:
+                        break
+                    time.sleep(max(5*(2**attempt),int(retry) if retry.isdecimal() else 0))
+        except (HTTPError, URLError, TimeoutError, ConnectionResetError) as e:
+            print('Wikidata paused:',type(e).__name__,getattr(e,'code',None),flush=True)
+            break
+        if error:
+            print('Wikidata paused:',error,flush=True)
+            break
+        for qid,pid,year in batch:
+            entity=payload.get('entities',{}).get(qid,{})
+            if entity.get('id')!=qid:
+                continue
+            claims=entity.get('claims',{}).get('P18',[])
+            ordered=sorted((c for c in claims if c.get('rank')!='deprecated'),key=lambda c:c.get('rank')!='preferred')
+            for claim in ordered:
+                value=claim.get('mainsnak',{}).get('datavalue',{}).get('value')
+                if isinstance(value,str) and value and len(value)<=480 and not any(c in value for c in '|\n\r'):
+                    output.append(('player_id',pid,'File:'+value.replace('_',' '),year))
+                    break
+        time.sleep(1)
+    return output
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive',type=Path,required=True)
     parser.add_argument('--cache',type=Path,required=True,help='Local Commons metadata checkpoint outside Git')
     parser.add_argument('--max-requests',type=int,default=160)
+    parser.add_argument('--wikidata-limit',type=int,default=0,help='Check exact Wikidata IDs that are missing a verified photo')
     parser.add_argument('--store-only',action='store_true',help='Store previously checked images without new requests')
     args=parser.parse_args()
     if not 1<=args.max_requests<=250:
         parser.error('Set a request cap between 1 and 250')
+    if not 0<=args.wikidata_limit<=500:
+        parser.error('Limit additional Wikidata candidates to at most 500')
     dataset=archive_data(args.archive)
     url=read_secret('DATABASE_URL')
     with connect(url,6543) as conn,conn.transaction():
         verify_foundation(conn,ROOT,required=('20261202000800',))
         check_storage(conn)
         facts,images=prepare(conn,dataset)
+        players=wikidata_players(conn,args.wikidata_limit) if args.wikidata_limit else []
         print('Profiles enriched',update_facts(conn,facts),'media candidates',len(images),flush=True)
+    if players and not args.store_only:
+        found=wikidata_portraits(players)
+        # The archive remains the preferred licensed photo when both sources match.
+        images=found+images
+        print('Wikidata candidates mapped',len(found),'/',len(players),flush=True)
     cache=json.loads(args.cache.read_text(encoding='utf-8')) if args.cache.is_file() else {}
     titles=list(dict.fromkeys(title for _,_,title,_ in sorted(images,key=lambda r:(-r[3],r[1])) if title not in cache
                              and len(title)<=480 and not any(c in title for c in '|\n\r')))

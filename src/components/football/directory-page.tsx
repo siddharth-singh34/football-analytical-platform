@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useFootball } from '@/hooks/use-football'
 import type { FootballRow } from '@/hooks/use-football'
 import { FootballFeedState } from './live-data'
-import { formatFootballTime, scoreLabel } from '@/lib/football-display'
+import { formatFixtureTime, scoreLabel } from '@/lib/football-display'
 import { CalendarDays, Search, Shield, Trophy, UsersRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -117,7 +117,7 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
                         {[row.primary_position?.toString().toUpperCase(), row.nationality_code].filter(Boolean).join(' · ')}
                       </span>}
                       {kind === 'matches' && <span className="block text-xs text-muted-foreground">{scoreLabel({home_goals: typeof row.home_goals === 'number' ? row.home_goals : null, away_goals: typeof row.away_goals === 'number' ? row.away_goals : null})}</span>}
-                      {kind === 'matches' && <span className="block text-xs text-muted-foreground">{formatFootballTime(row.kickoff_at)}</span>}
+                      {kind === 'matches' && <span className="block text-xs text-muted-foreground">{formatFixtureTime(row.kickoff_at, row.match_date)}</span>}
                     </span>
                   </Link>
                 </li>

@@ -7,11 +7,13 @@ const entities = {
   'team-seasons': ['start_year.desc,season_id.desc,team_id.asc', ['team_id','season_id']],
   sources: ['code.asc', []],
   players: ['name.asc,id.asc', ['id'], ['name']],
-  fixtures: ['kickoff_at.asc.nullslast,id.asc', ['id','season_id','competition_id','home_id','away_id'], ['home','away']],
-  results: ['kickoff_at.desc.nullslast,id.desc', ['id','season_id','competition_id','home_id','away_id'], ['home','away']],
+  'player-redirects': ['id.asc', ['id']],
+  fixtures: ['match_date.asc.nullslast,kickoff_at.asc.nullslast,id.asc', ['id','season_id','competition_id','home_id','away_id'], ['home','away']],
+  results: ['match_date.desc.nullslast,kickoff_at.desc.nullslast,id.desc', ['id','season_id','competition_id','home_id','away_id'], ['home','away']],
   standings: ['as_of.desc,rank.asc.nullslast,season_id.asc,team_id.asc,table_key.asc,source.asc', ['season_id','team_id']],
   'team-statistics': ['start_year.desc,season_id.desc,team_id.asc,source.asc', ['season_id','team_id','competition_id']],
   'player-statistics': ['start_year.desc,season_id.desc,player_id.asc,team_id.asc,source.asc', ['season_id','team_id','player_id','competition_id']],
+  'player-match-log': ['match_date.desc.nullslast,kickoff_at.desc.nullslast,match_id.desc,player_id.asc,team.asc', ['player_id','season_id']],
   'match-team-statistics': ['match_id.desc,team_id.asc,source.asc', ['match_id','team_id']],
   'match-player-statistics': ['match_id.desc,player_id.asc,team_id.asc,source.asc', ['match_id','team_id','player_id']],
   'goal-events': ['match_id.desc,minute.asc.nullslast,added_minute.asc.nullslast,event_key.asc,source.asc', ['match_id','team_id','player_id']],
@@ -34,6 +36,8 @@ export function queryFor(url, entity, host) {
   const page = url.searchParams.get('page') ?? '1'
   const limit = url.searchParams.get('limit') ?? '20'
   if (!numeric(page, 2000) || !numeric(limit, 50)) throw new Error('Invalid pagination')
+  if (entity === 'player-match-log' && !numeric(url.searchParams.get('player_id'),999999999)) throw new Error('Player is required')
+  if (entity === 'player-redirects' && !numeric(url.searchParams.get('id'),999999999)) throw new Error('Player is required')
 
   const view = entity === 'results' ? 'fixtures' : entity.replaceAll('-', '_')
   const upstream = new URL(`/rest/v1/${view}`, host)
@@ -86,11 +90,8 @@ export function queryFor(url, entity, host) {
           !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) {
         throw new Error('Invalid match date')
       }
-      // Hong Kong has used UTC+08:00 throughout the supported archive.
-      const start = Date.parse(value + 'T00:00:00+08:00')
-      day.setUTCDate(day.getUTCDate() + 1)
-      params.append('kickoff_at', 'gte.' + new Date(start).toISOString())
-      params.append('kickoff_at', 'lt.' + new Date(day.getTime() - 8 * 3600000).toISOString())
+      // The database projects kickoffs to Hong Kong dates and retains date-only archive entries.
+      params.set('match_date', 'eq.' + value)
     } else if (key === 'upcoming' && entity === 'fixtures' && value === '1') {
       if (!url.searchParams.has('status')) params.set('status', 'in.(scheduled,timed,unknown)')
       params.append('kickoff_at', 'gte.' + new Date(Math.floor(Date.now()/300000)*300000).toISOString())

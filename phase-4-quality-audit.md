@@ -1,5 +1,7 @@
 # Phase 4.1–4.4 data quality audit
 
+This snapshot predates the [Phase 4 remediation](phase-4-remediation.md).
+
 Supabase snapshot taken December 2, 2026, Hong Kong time. Counts are for populated fields. Player-season observations are provider rows and one player can appear in multiple seasons.
 
 | Player field | Before | After |

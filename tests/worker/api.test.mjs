@@ -90,17 +90,34 @@ test('player statistics can be filtered by player ID', () => {
   assert.equal(query.upstream.searchParams.get('player_id'), 'eq.82')
 })
 
-test('match dates use Hong Kong midnight boundaries in UTC', () => {
+test('match dates use the view’s Hong Kong day or sourced archive date', () => {
   for (const entity of ['fixtures', 'results']) {
     const query = queryFor(new URL(request(`${entity}?date=2026-07-19`).url), entity, env.SUPABASE_URL)
-    assert.deepEqual(query.upstream.searchParams.getAll('kickoff_at'), [
-      'gte.2026-07-18T16:00:00.000Z',
-      'lt.2026-07-19T16:00:00.000Z',
-    ])
+    assert.equal(query.upstream.searchParams.get('match_date'), 'eq.2026-07-19')
+    assert.equal(query.upstream.searchParams.has('kickoff_at'), false)
   }
   const upcoming = queryFor(new URL(request('fixtures?upcoming=1&date=2026-07-19').url), 'fixtures', env.SUPABASE_URL)
-  assert.equal(upcoming.upstream.searchParams.getAll('kickoff_at').length, 3)
+  assert.equal(upcoming.upstream.searchParams.getAll('kickoff_at').length, 1)
   assert.throws(() => queryFor(new URL(request('fixtures?date=2026-02-30').url), 'fixtures', env.SUPABASE_URL))
+})
+
+test('match logs require a player and return source-attributed dates and linked IDs', async () => {
+  assert.equal((await worker.fetch(request('player-match-log'), env)).status, 400)
+  assert.equal((await worker.fetch(request('player-redirects'), env)).status, 400)
+  const record = {player_id:82,match_id:20,competition:'Premier League',season_label:'2025/26',
+    minutes:72,events:'66′ Goal',source:'openfootball'}
+  const fake = mock.method(globalThis,'fetch',async (url) => {
+    const target = new URL(url)
+    assert.equal(target.pathname,'/rest/v1/player_match_log')
+    assert.equal(target.searchParams.get('player_id'),'eq.82')
+    assert.equal(target.searchParams.get('season_id'),'eq.9')
+    assert.match(target.searchParams.get('order'),/^match_date\.desc/)
+    return Response.json([record])
+  })
+  try {
+    const response = await worker.fetch(request('player-match-log?player_id=82&season_id=9'),env)
+    assert.deepEqual((await response.json()).data,[record])
+  } finally { fake.mock.restore() }
 })
 
 test('head-to-head includes both home and away and leaderboards require a season', () => {

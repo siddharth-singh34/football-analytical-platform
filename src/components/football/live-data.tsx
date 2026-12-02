@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { DataSkeleton, EmptyState } from './presentation'
 import { StatTable } from './stat-table'
-import { formatFootballTime, scoreLabel } from '@/lib/football-display'
+import { formatFixtureTime, formatFootballTime, scoreLabel } from '@/lib/football-display'
 import { useFootball } from '@/hooks/use-football'
 import type { Fixture, FootballRow } from '@/hooks/use-football'
 
@@ -41,7 +41,7 @@ export function LiveFixtures({ result = false, filters = {} }: {
               <Link className="min-w-0 break-words rounded-sm text-sm font-medium hover:underline" to={`/matches/${row.id}`}>{row.home} vs {row.away}</Link>
               <div className="text-xs text-muted-foreground">
                 {result && <span className="mr-2">{scoreLabel(row)}</span>}
-                <span>{formatFootballTime(row.kickoff_at)}</span>
+                <span>{formatFixtureTime(row.kickoff_at, row.match_date)}</span>
               </div>
               <div className="w-full text-xs text-muted-foreground"><SourceCredit source={row.source} /></div>
             </li>
@@ -69,13 +69,15 @@ export function LiveTable({ resource, filters = {}, label, columns, empty, pageS
       <StatTable label={label} columns={columns} empty={empty} rows={feed.rows.map((row) =>
         Object.fromEntries(Object.entries(row).filter((entry): entry is [string, string | number] => entry[1] !== null))
       )} renderValue={(column, value, row) => {
-        if (column === 'source' && typeof value === 'string') return <SourceCredit source={value} />
+        if (column === 'source' && typeof value === 'string') return value.split(' · ').map((source, index) =>
+          <span key={source}>{index > 0 && ' · '}<SourceCredit source={source} /></span>)
         if (column === 'last_updated') return formatFootballTime(value, 'Unavailable')
-        if (column === 'kickoff_at') return formatFootballTime(value)
+        if (column === 'kickoff_at') return formatFixtureTime(value, row.match_date)
+        if (column === 'match' && value && row.match_id) return <Link className="underline" to={`/matches/${row.match_id}`}>{value}</Link>
         if ((column === 'home' || column === 'away') && value && row.id) return <Link className="underline" to={`/matches/${row.id}`}>{value}</Link>
         if (column === 'player' && value && row.player_id) return <Link className="underline" to={`/players/${row.player_id}`}>{value}</Link>
         if (column === 'team' && value && row.team_id) return <Link className="underline" to={`/teams/${row.team_id}`}>{value}</Link>
-        if ((column === 'attribution_url' || column === 'assists_url') && typeof value === 'string' && /^https:\/\//.test(value)) return <a className="underline" href={value}>Source revision</a>
+        if (['attribution_url','assists_url','minutes_url'].includes(column) && typeof value === 'string' && /^https:\/\//.test(value)) return <a className="underline" href={value}>Source revision</a>
         return value
       }} />
       {(page > 1 || feed.hasMore) && <div className="mt-3 flex flex-wrap items-center gap-2">

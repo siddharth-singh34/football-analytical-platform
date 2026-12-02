@@ -12,3 +12,10 @@ export function formatFootballTime(value: unknown, fallback = 'Kickoff unavailab
   const timestamp = Date.parse(value)
   return Number.isFinite(timestamp) ? `${hongKongDateTime.format(timestamp)} HKT` : fallback
 }
+
+const archiveDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'medium' })
+
+export function formatFixtureTime(kickoff: unknown, day: unknown) {
+  const date = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day) : NaN
+  return formatFootballTime(kickoff, Number.isFinite(date) ? `${archiveDate.format(date)} · time unavailable` : undefined)
+}

@@ -52,6 +52,44 @@ def unique_index(pairs):
     return {key:next(iter(values)) for key,values in groups.items() if len(values)==1}
 
 
+def roster_resolver(rows):
+    """Resolve exact names and unambiguous abbreviations only within the roster."""
+    by_name=defaultdict(set)
+    for team,name,ident in rows:
+        parts=name_key(name).split()
+        if not parts:
+            continue
+        aliases={''.join(parts)}
+        if len(parts)>=2:
+            aliases.add(parts[0][0]+''.join(parts[1:]))
+            aliases.update(''.join(parts[start:]) for start in range(1,len(parts)) if len(''.join(parts[start:]))>=4)
+        for alias in aliases:
+            by_name[team,alias].add(ident)
+    exact=unique_index(((team,name_key(name)),ident) for team,name,ident in rows)
+
+    def resolve(team,name):
+        key=name_key(name)
+        candidates=by_name.get((team,key.replace(' ','')),())
+        return exact.get((team,key)) or (next(iter(candidates)) if len(candidates)==1 else None)
+
+    return resolve
+
+
+def played_score(row):
+    raw=row.get('score')
+    values=raw.get('et',raw.get('ft')) if isinstance(raw,dict) else raw
+    if isinstance(values,list) and len(values)==2 and all(type(n) is int and 0<=n<=50 for n in values):
+        return tuple(values)
+    return None
+
+
+def complete_goals(row, side, score):
+    goals=row.get(f'goals{side+1}',[])
+    if not isinstance(goals,list) or len(goals)!=score:
+        return None
+    return goals
+
+
 def birthday(value):
     try:
         result = date.fromisoformat(value)
@@ -220,30 +258,35 @@ def stage_world_cup(conn, archive, club_rows):
     return rows,stats,lineups,events
 
 
-def stage_tournament_matches(conn, season, rows, full, resolve_team, citation, include_goals=False):
-    identifiers=unique_index(((r['team'],name_key(r['name'])),r['ident']) for r in rows)
-    def player(team,name):
-        return identifiers.get((team,name_key(name)))
+def stage_tournament_matches(conn, season, rows, full, resolve_team, citation, include_goals=False, linked=None):
+    player=roster_resolver([(r['team'],r['name'],r['ident']) for r in rows])
     matches={}
     fixture_counts=Counter()
-    existing_goals={mid for mid, in conn.execute("""select distinct e.match_id from football.match_events e
-        join football.matches m on m.id=e.match_id where m.season_id=%s
-        and e.event_type in ('goal','own_goal','penalty_goal')""",(season,))}
+    existing_goals=defaultdict(list)
+    for mid,team,minute,added,key,detail in conn.execute("""select e.match_id,e.team_id,e.minute,e.added_minute,e.event_key,e.detail
+        from football.match_events e join football.matches m on m.id=e.match_id
+        join football.data_sources d on d.id=e.source_id
+        where m.season_id=%s and d.code='openfootball' and e.event_type in ('goal','own_goal','penalty_goal')""",(season,)):
+        existing_goals[mid,team,minute,added].append((key,detail))
     for mid,kickoff,home,away,hg,ag in conn.execute("""select m.id,m.kickoff_at,h.team_id,a.team_id,h.goals,a.goals
           from football.matches m join football.match_teams h on h.match_id=m.id and h.side='home'
           join football.match_teams a on a.match_id=m.id and a.side='away'
           where m.season_id=%s and m.status='finished' and h.goals is not null and a.goals is not null""",(season,)):
         matches[(kickoff,home,away)]=(mid,hg,ag)
-        fixture_counts.update((home,away))
     lineups={}
     events=[]
     appearances,goals,appearance_games,goal_games=Counter(),Counter(),Counter(),Counter()
+    seen=set()
     for row in full:
         home,away=resolve_team(row['team1']),resolve_team(row['team2'])
-        match=matches.get((normalize_history(row,None).kickoff,home,away))
+        fixture_counts.update((home,away))
+        match=linked(row,home,away) if linked else matches.get((normalize_history(row,None).kickoff,home,away))
         if not match:
             continue
         mid,hg,ag=match
+        if mid in seen:
+            raise ValueError('Archive records must map one-to-one to fixtures')
+        seen.add(mid)
         for side,(team,score) in enumerate(((home,hg),(away,ag))):
             details=(row.get('lineup') or [{},{}])
             lineup=(details[side] or {}) if len(details)>side else {}
@@ -262,7 +305,7 @@ def stage_tournament_matches(conn, season, rows, full, resolve_team, citation, i
                 minute,added=minute_parts(event.get('minute'),event.get('offset'))
                 events.append(dict(match=mid,team=team,ident=player(team,event.get('name')),related=None,
                                    key=f'wc-full:card:{side}:{index}',minute=minute,added=added,
-                                   kind={'Y':'yellow_card','R':'red_card','Y2':'second_yellow'}.get(event.get('type'),'booking'),
+                                   kind={'Y':'yellow_card','R':'red_card','Y2':'second_yellow','Y/R':'second_yellow'}.get(event.get('type'),'booking'),
                                    detail=event.get('name')))
             for index,event in enumerate(subs):
                 if not event.get('on') or not event.get('off'):
@@ -271,15 +314,21 @@ def stage_tournament_matches(conn, season, rows, full, resolve_team, citation, i
                 events.append(dict(match=mid,team=team,ident=player(team,event['on']),related=player(team,event['off']),
                                    key=f'wc-full:sub:{side}:{index}',minute=minute,added=added,kind='substitution',
                                    detail=f"{event['on']} on · {event['off']} off"))
-            raw_goals=row.get(f'goals{side+1}')
-            if include_goals and mid not in existing_goals:
+            raw_goals=complete_goals(row,side,score)
+            if include_goals:
                 for index,event in enumerate(raw_goals or []):
                     minute,added=minute_parts(event.get('minute'),event.get('offset'))
                     own=bool(event.get('owngoal') or event.get('own_goal'))
+                    ident=None if own else player(team,event.get('name'))
+                    prior=existing_goals.get((mid,team,minute,added),[])
+                    compatible=[key for key,detail in prior if name_key(detail)==name_key(event.get('name'))
+                                or (ident is not None and ident==player(team,detail))]
+                    if prior and len(compatible)!=1:
+                        continue
                     events.append(dict(match=mid,team=team,ident=None if own else player(team,event.get('name')),related=None,
-                                       key=f'wc-full:goal:{side}:{index}',minute=minute,added=added,
+                                       key=compatible[0] if compatible else f'wc-full:goal:{side}:{index}',minute=minute,added=added,
                                        kind=goal_kind(own,event.get('penalty')),detail=event.get('name')))
-            if raw_goals is None or len(raw_goals)!=score:
+            if raw_goals is None:
                 continue
             scorers=[player(team,g.get('name')) for g in raw_goals if not (g.get('owngoal') or g.get('own_goal'))]
             if all(scorers):
@@ -292,13 +341,13 @@ def stage_tournament_matches(conn, season, rows, full, resolve_team, citation, i
         scored=goals[(team,ident)] if fixture_counts[team] and goal_games[team]==fixture_counts[team] else None
         if played is not None or scored is not None:
             stat_rows.append(dict(season=season,team=team,ident=ident,appearances=played,goals=scored,
-                                  assists=None,citation=citation,method='Calculated from covered World Cup records'))
+                                  assists=None,citation=citation,method='Derived from complete team fixture coverage'))
     return stat_rows,list(lineups.values()),events
 
 
-def stage_rosters(conn, rows, stats, code, reference, lineups=(), events=()):
-    source,update=source_update(conn,code,'core/players-and-squads',reference)
-    params={'source':source,'update':update}
+def stage_rosters(conn, rows, stats, code, reference, lineups=(), events=(), refresh=False):
+    source,update=source_update(conn,code,'core/reconciled-match-detail' if refresh else 'core/players-and-squads',reference)
+    params={'source':source,'update':update,'refresh':refresh}
     conn.execute("""create temp table core_rosters on commit drop as
         select * from jsonb_to_recordset(%s) as r(season bigint,team bigint,ident text,external text,name text,
             born date,nationality text,position text,shirt smallint,club text,citation text)""",(Jsonb(rows),))
@@ -324,18 +373,33 @@ def stage_rosters(conn, rows, stats, code, reference, lineups=(), events=()):
                jsonb_build_object('attribution_url',r.citation,'statistic_source',r.method)
         from jsonb_to_recordset(%(rows)s) as r(season bigint,team bigint,ident text,appearances smallint,goals smallint,assists smallint,citation text,method text)
         join football.players p on p.slug='core-'||lower(r.ident)
-        on conflict(season_id,team_id,player_id,source_id) do nothing""",{**params,'rows':Jsonb(stats)}).rowcount
+        on conflict(season_id,team_id,player_id,source_id) do update set
+          appearances=coalesce(excluded.appearances,player_season_statistics.appearances),
+          goals=coalesce(excluded.goals,player_season_statistics.goals),
+          extra_metrics=coalesce(player_season_statistics.extra_metrics,'{}'::jsonb)||excluded.extra_metrics,
+          update_id=excluded.update_id
+        where %(refresh)s and (excluded.appearances is not null and excluded.appearances is distinct from player_season_statistics.appearances
+            or excluded.goals is not null and excluded.goals is distinct from player_season_statistics.goals)
+        """,{**params,'rows':Jsonb(stats)}).rowcount
     lineup_count=conn.execute("""insert into football.match_lineups(match_id,team_id,player_id,source_id,update_id,starting)
         select r.match,r.team,p.id,%(source)s,%(update)s,r.starting
         from jsonb_to_recordset(%(rows)s) as r(match bigint,team bigint,ident text,starting boolean)
         join football.players p on p.slug='core-'||lower(r.ident)
-        on conflict(match_id,team_id,player_id,source_id) do nothing""",{**params,'rows':Jsonb(lineups)}).rowcount
+        on conflict(match_id,team_id,player_id,source_id) do update set starting=excluded.starting,update_id=excluded.update_id
+        where %(refresh)s and (match_lineups.starting is null or excluded.starting and not match_lineups.starting)
+        """,{**params,'rows':Jsonb(lineups)}).rowcount
     event_count=conn.execute("""insert into football.match_events(match_id,team_id,player_id,related_player_id,source_id,update_id,event_key,minute,added_minute,event_type,detail)
         select r.match,r.team,p.id,q.id,%(source)s,%(update)s,r.key,r.minute,r.added,r.kind,r.detail
         from jsonb_to_recordset(%(rows)s) as r(match bigint,team bigint,ident text,related text,key text,minute smallint,added smallint,kind text,detail text)
         left join football.players p on p.slug='core-'||lower(r.ident)
         left join football.players q on q.slug='core-'||lower(r.related)
-        on conflict(match_id,source_id,event_key) do nothing""",{**params,'rows':Jsonb(events)}).rowcount
+        on conflict(match_id,source_id,event_key) do update
+        set player_id=coalesce(excluded.player_id,match_events.player_id),
+            related_player_id=coalesce(excluded.related_player_id,match_events.related_player_id),update_id=excluded.update_id
+        where %(refresh)s and match_events.team_id=excluded.team_id and
+          (match_events.player_id is null and excluded.player_id is not null
+           or match_events.related_player_id is null and excluded.related_player_id is not null)
+        """,{**params,'rows':Jsonb(events)}).rowcount
     finished(conn,update)
     conn.execute('drop table core_rosters')
     return dict(players=count,squads=squads,statistics=stats_count,lineups=lineup_count,events=event_count)

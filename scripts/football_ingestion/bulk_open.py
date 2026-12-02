@@ -17,12 +17,13 @@ def write_fixture_batch(writer, season, season_external, fixtures):
             key=external, match_key=f'{writer.provider}:{identity(external)}', home=fixture.home.key,
             away=fixture.away.key, hg=fixture.home_goals, ag=fixture.away_goals, status=fixture.status,
             round_label=fixture.round_label, kickoff=fixture.kickoff.isoformat() if fixture.kickoff else None,
+            day=fixture.day.isoformat() if fixture.day else None,
         ))
     conn.execute("""create temporary table import_teams on commit drop as
                   select * from jsonb_to_recordset(%s) as t(key text,name text,slug text)""", (Jsonb(team_rows),))
     conn.execute("""create temporary table import_matches on commit drop as
                   select * from jsonb_to_recordset(%s) as t(key text,match_key text,home text,away text,
-                      hg smallint,ag smallint,status text,round_label text,kickoff timestamptz)""", (Jsonb(matches),))
+                      hg smallint,ag smallint,status text,round_label text,kickoff timestamptz,day date)""", (Jsonb(matches),))
     writer.new['teams'] += conn.execute("""
         insert into football.teams(slug,name,source_id,update_id)
         select t.slug,t.name,%s,%s from import_teams t
@@ -50,8 +51,8 @@ def write_fixture_batch(writer, season, season_external, fixtures):
         on conflict(season_id,team_id) do nothing
     """, (season,source,update)).rowcount
     writer.new['matches'] += conn.execute("""
-        insert into football.matches(season_id,match_key,kickoff_at,status,round_label,source_id,update_id)
-        select %s,t.match_key,t.kickoff,t.status,t.round_label,%s,%s from import_matches t
+        insert into football.matches(season_id,match_key,kickoff_at,status,round_label,match_date,source_id,update_id)
+        select %s,t.match_key,t.kickoff,t.status,t.round_label,t.day,%s,%s from import_matches t
         where not exists(select 1 from football.external_ids e
                          where e.source_id=%s and e.entity_type='match' and e.external_id=t.key)
         on conflict(season_id,match_key) do nothing
@@ -75,11 +76,12 @@ def write_fixture_batch(writer, season, season_external, fixtures):
     conn.execute("""
         update football.matches m set kickoff_at=coalesce(r.kickoff,m.kickoff_at),
             status=case when m.status='finished' and r.status in ('unknown','scheduled') then m.status else r.status end,
-            round_label=coalesce(r.round_label,m.round_label), update_id=%s
+            round_label=coalesce(r.round_label,m.round_label),match_date=coalesce(r.day,m.match_date),update_id=%s
         from resolved_matches r where r.id=m.id and m.source_id=%s
           and (r.kickoff is not null and r.kickoff is distinct from m.kickoff_at
             or r.status is distinct from m.status and not (m.status='finished' and r.status in ('unknown','scheduled'))
-            or r.round_label is not null and r.round_label is distinct from m.round_label)
+            or r.round_label is not null and r.round_label is distinct from m.round_label
+            or r.day is not null and r.day is distinct from m.match_date)
     """, (update,source))
     writer.new['match_teams'] += conn.execute("""
         insert into football.match_teams(match_id,team_id,side,goals,source_id,update_id)
