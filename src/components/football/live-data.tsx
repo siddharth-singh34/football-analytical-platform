@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,8 @@ export function FootballFeedState({ loading, error, retry, children }: {
 export function SourceCredit({ source }: { source: string }) {
   if (source === 'openligadb') return <a href="https://www.openligadb.de/en/license" className="underline">OpenLigaDB (ODbL 1.0)</a>
   if (source === 'openfootball') return <a href="https://github.com/openfootball/football.json" className="underline">OpenFootball (CC0)</a>
+  if (source === 'openfootballbase') return <a href="https://github.com/florentfougeres/OpenFootballBase-Data#license" className="underline">OpenFootballBase / Wikipedia (CC BY-SA 4.0)</a>
+  if (source === 'wikipedia-squads') return <a href="https://en.wikipedia.org/wiki/Wikipedia:Copyrights" className="underline">Wikipedia contributors (CC BY-SA 4.0)</a>
   return <span>{source}</span>
 }
 
@@ -49,23 +52,37 @@ export function LiveFixtures({ result = false, filters = {} }: {
   )
 }
 
-export function LiveTable({ resource, filters = {}, label, columns, empty }: {
+export function LiveTable({ resource, filters = {}, label, columns, empty, pageSize = 20 }: {
   resource: string
   filters?: Record<string, string | number | undefined>
   label: string
   columns: readonly (readonly [string, string])[]
   empty: string
+  pageSize?: number
 }) {
-  const feed = useFootball<FootballRow>(resource, { limit: 20, ...filters })
+  const scope = JSON.stringify([resource, filters])
+  const [cursor, setCursor] = useState({ scope, page: 1 })
+  const page = cursor.scope === scope ? cursor.page : 1
+  const feed = useFootball<FootballRow>(resource, { ...filters, limit: pageSize, page })
   return (
     <FootballFeedState {...feed}>
       <StatTable label={label} columns={columns} empty={empty} rows={feed.rows.map((row) =>
         Object.fromEntries(Object.entries(row).filter((entry): entry is [string, string | number] => entry[1] !== null))
-      )} renderValue={(column, value) => {
+      )} renderValue={(column, value, row) => {
         if (column === 'source' && typeof value === 'string') return <SourceCredit source={value} />
         if (column === 'last_updated') return formatFootballTime(value, 'Unavailable')
+        if (column === 'kickoff_at') return formatFootballTime(value)
+        if ((column === 'home' || column === 'away') && value && row.id) return <Link className="underline" to={`/matches/${row.id}`}>{value}</Link>
+        if (column === 'player' && value && row.player_id) return <Link className="underline" to={`/players/${row.player_id}`}>{value}</Link>
+        if (column === 'team' && value && row.team_id) return <Link className="underline" to={`/teams/${row.team_id}`}>{value}</Link>
+        if (column === 'attribution_url' && typeof value === 'string' && /^https:\/\//.test(value)) return <a className="underline" href={value}>Source revision</a>
         return value
       }} />
+      {(page > 1 || feed.hasMore) && <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" disabled={page === 1} onClick={() => setCursor({ scope, page: page - 1 })}>Previous</Button>
+        <span className="text-xs text-muted-foreground">Page {page}</span>
+        <Button type="button" variant="outline" disabled={!feed.hasMore} onClick={() => setCursor({ scope, page: page + 1 })}>Next</Button>
+      </div>}
     </FootballFeedState>
   )
 }

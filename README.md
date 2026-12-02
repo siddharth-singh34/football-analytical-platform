@@ -49,7 +49,7 @@ Install the Python dependencies with `python -m pip install -r requirements.txt`
 
 The last verified import contained 22,402 fixtures across 12 competitions from 2020 onward, with uneven season coverage. Pinned OpenFootball snapshots (CC0) provide most fixtures and scores, plus derived domestic team totals and selected tournament goal events. The licensed OpenLigaDB Champions League feed (ODbL 1.0) adds fixtures and goal events with attribution. See [OpenFootball licensing](https://github.com/openfootball/football.json/blob/master/LICENSE.md) and [OpenLigaDB licensing](https://www.openligadb.de/en/license) for reuse terms.
 
-Official standings, player and match statistics, and current fixtures are sparse or unavailable, depending on competition and season. No verified financial figures were imported. Licensed fixture automation currently covers the configured Champions League season only.
+Player profiles, squad snapshots, selected season statistics, calculated league standings, home and away form, World Cup lineups and timelines, and historical head-to-head results use sourced database records. Coverage varies by season and competition. See the [Phase 4 competition and season coverage report](phase-4-coverage.md) for counts, attribution, and gaps. Official tables, player minutes, shot coordinates, and financial figures remain unavailable. Licensed fixture automation currently covers the configured Champions League season only.
 
 ## Backend preview and scheduled refresh
 

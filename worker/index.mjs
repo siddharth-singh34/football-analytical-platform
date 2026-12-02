@@ -3,6 +3,8 @@ const entities = {
   seasons: ['start_year.desc,id.asc', ['id', 'competition_id', 'start_year']],
   teams: ['name.asc,id.asc', ['id'], ['name']],
   'competition-teams': ['name.asc,id.asc,source.asc', ['id','competition_id'], ['name']],
+  squads: ['start_year.desc,season_id.asc,team_id.asc,player_id.asc,source.asc', ['player_id','team_id','season_id','competition_id'], ['player']],
+  'team-seasons': ['start_year.desc,season_id.desc,team_id.asc', ['team_id','season_id']],
   sources: ['code.asc', []],
   players: ['name.asc,id.asc', ['id'], ['name']],
   fixtures: ['kickoff_at.asc.nullslast,id.asc', ['id','season_id','competition_id','home_id','away_id'], ['home','away']],
@@ -13,6 +15,9 @@ const entities = {
   'match-team-statistics': ['match_id.desc,team_id.asc,source.asc', ['match_id','team_id']],
   'match-player-statistics': ['match_id.desc,player_id.asc,team_id.asc,source.asc', ['match_id','team_id','player_id']],
   'goal-events': ['match_id.desc,minute.asc.nullslast,added_minute.asc.nullslast,event_key.asc,source.asc', ['match_id','team_id','player_id']],
+  timeline: ['minute.asc.nullslast,added_minute.asc.nullslast,event_key.asc,source.asc', ['match_id','team_id','player_id']],
+  lineups: ['side.desc,lineup_role.desc.nullslast,player.asc,player_id.asc,source.asc', ['match_id','team_id','player_id']],
+  'team-splits': ['season_id.desc,team_id.asc,side.asc,source.asc', ['team_id','season_id']],
   search: ['name.asc,id.asc', [], ['name']],
 }
 
@@ -45,7 +50,22 @@ export function queryFor(url, entity, host) {
       if (search.length === 1) params.set(search[0], 'ilike.' + token)
       else params.set('or', '(' + search.map(column => column + '.ilike.' + token).join(',') + ')')
     } else if (key === 'team_id' && ['fixtures','results'].includes(entity) && numeric(value, 999999999) && !url.searchParams.has('q')) {
-      params.set('or', `(home_id.eq.${value},away_id.eq.${value})`)
+      const opponent = url.searchParams.get('opponent_id')
+      if (opponent && !numeric(opponent, 999999999)) throw new Error('Invalid opponent')
+      params.set('or', opponent
+        ? `(and(home_id.eq.${value},away_id.eq.${opponent}),and(home_id.eq.${opponent},away_id.eq.${value}))`
+        : `(home_id.eq.${value},away_id.eq.${value})`)
+    } else if (key === 'opponent_id' && ['fixtures','results'].includes(entity) && numeric(value, 999999999) &&
+               url.searchParams.has('team_id') && !url.searchParams.has('q')) {
+      continue
+    } else if (key === 'leader' && entity === 'player-statistics' && ['goals','assists'].includes(value) &&
+               numeric(url.searchParams.get('season_id'), 999999999)) {
+      params.set('order', `${value}.desc.nullslast,${order}`)
+      params.set(value, 'not.is.null')
+    } else if (key === 'position' && entity === 'squads' && /^(gk|df|mf|fw)$/.test(value)) {
+      params.set('position', 'eq.' + value)
+    } else if (key === 'nationality' && entity === 'players' && /^[a-z]{2,3}(?:-[a-z]{3})?$/i.test(value)) {
+      params.set('nationality_code', 'ilike.' + value)
     } else if (key === 'position' && entity === 'players' && /^(gk|df|mf|fw)$/.test(value)) {
       params.set('primary_position', 'ilike.' + value)
     } else if (key === 'position' && entity === 'player-statistics' && /^(gk|df|mf|fw)$/.test(value)) {

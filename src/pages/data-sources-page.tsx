@@ -31,7 +31,7 @@ export function DataSourcesPage() {
             </dl>
           </DataCard>
           <DataCard title="Licensing">
-            <p className="text-sm leading-relaxed text-muted-foreground">OpenFootball records are CC0. OpenLigaDB records require attribution and carry ODbL conditions.</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">OpenFootball records are CC0. OpenLigaDB records carry ODbL conditions. Adapted squad and player statistics cite Wikipedia revisions under CC BY-SA 4.0. Wikidata identities are CC0.</p>
           </DataCard>
         </div>
       </div>

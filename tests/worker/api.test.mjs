@@ -103,6 +103,16 @@ test('match dates use Hong Kong midnight boundaries in UTC', () => {
   assert.throws(() => queryFor(new URL(request('fixtures?date=2026-02-30').url), 'fixtures', env.SUPABASE_URL))
 })
 
+test('head-to-head includes both home and away and leaderboards require a season', () => {
+  const matches = queryFor(new URL(request('results?team_id=8&opponent_id=19').url), 'results', env.SUPABASE_URL)
+  assert.equal(matches.upstream.searchParams.get('or'), '(and(home_id.eq.8,away_id.eq.19),and(home_id.eq.19,away_id.eq.8))')
+  assert.throws(() => queryFor(new URL(request('results?opponent_id=19').url), 'results', env.SUPABASE_URL))
+  assert.throws(() => queryFor(new URL(request('player-statistics?leader=goals').url), 'player-statistics', env.SUPABASE_URL))
+  const leaders = queryFor(new URL(request('player-statistics?season_id=7&leader=assists').url), 'player-statistics', env.SUPABASE_URL)
+  assert.match(leaders.upstream.searchParams.get('order'), /^assists\.desc/)
+  assert.equal(leaders.upstream.searchParams.get('assists'), 'not.is.null')
+})
+
 test('statistics filters are bounded and permit a zero-minute threshold', () => {
   const query = queryFor(new URL(request('player-statistics?competition_id=10&position=mf&minimum_minutes=0').url), 'player-statistics', env.SUPABASE_URL)
   assert.equal(query.upstream.searchParams.get('competition_id'), 'eq.10')

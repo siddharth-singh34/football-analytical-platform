@@ -35,3 +35,14 @@ Run the private historical job from the repository root.
     python -B scripts/football_history.py --port 6543 --through 2026
 
 It loads the pinned OpenFootball league, World Cup, and Euro archives in memory and checkpoints each season transaction in PostgreSQL. Rerunning the same snapshot skips committed fixtures. Historical team totals only use scored, completed domestic matches. The coverage report is generated from database counts and flags gaps in the pinned source files. Kickoff timestamps use explicit offsets or a known league or host timezone. Dates without reliable kickoff times remain unavailable in the existing kickoff field.
+
+## Core football records
+
+Apply the core football SQL migrations and record the checksums before running these jobs. Install the optional readers with `python -m pip install 'duckdb>=1.4,<2' 'beautifulsoup4>=4.13,<5'`. Download the archive from [OpenFootballBase release data-1.38.0](https://github.com/florentfougeres/OpenFootballBase-Data/releases/tag/data-1.38.0) to a directory outside Git. The importer validates its SHA-256 digest and only extracts specified records.
+
+    python -B scripts/football_core.py --club-archive /path/to/openfootballbase-data.tar.gz
+    python -B scripts/football_historical_squads.py
+
+Club snapshots and season statistics adapt Wikipedia text under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) with Wikidata identities and birth dates under CC0. The API serves source revision links. Historical international squad names and data are adapted from the linked Wikipedia revisions under the same terms. World Cup lineups and match event facts come from OpenFootball under CC0. Player images, club artwork, and unattributed statistics are outside these imports.
+
+Historical squad membership is a snapshot. Imported club player statistics are published Wikipedia observations with exact season and club mappings. Unknown values are null. Calculated standings require a complete double round robin fixture list. They use available completed scores, with no official deductions or competition-specific tie breakers. Knockout and split formats do not receive a calculated league table.
