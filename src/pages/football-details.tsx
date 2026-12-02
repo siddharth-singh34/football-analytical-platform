@@ -147,7 +147,7 @@ function HeadToHead({ home, away }: { home:number; away:number }) {
   }
   return <DataCard title="Head-to-head">
     <FootballFeedState {...feed}>
-      {feed.rows.length ? <p className="mb-3 text-sm">{homeWins} home team wins · {draws} draws · {awayWins} away team wins. Based on {feed.hasMore ? 'the latest ' : ''}{feed.rows.length} scored meetings in the archive, including this match if completed.</p> : null}
+      {feed.rows.length ? <p className="mb-3 text-sm">{homeWins} home team wins · {draws} draws · {awayWins} away team wins. Based on {feed.hasMore ? 'the latest ' : ''}{feed.rows.length} archived {feed.rows.length===1 ? 'meeting' : 'meetings'} with a score. Shoot-out outcomes are excluded.</p> : null}
     </FootballFeedState>
     <LiveTable resource="results" filters={filters} label="Head-to-head results" columns={fixtureColumns} empty="No archived meetings between these teams" />
   </DataCard>
