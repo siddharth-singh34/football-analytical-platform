@@ -1,5 +1,7 @@
 # Phase 4.1–4.4 coverage
 
+This is the initial Phase 4 import snapshot. See the [Phase 4 quality audit](phase-4-quality-audit.md) for subsequent corrections and coverage.
+
 Verified database snapshot: 11,292 canonical player profiles, 32,070 squad entries, 20,170 player statistics observations, 1,134 current calculated standings rows, 4,025 lineup entries and 2,730 recorded timeline events. Database size: 58,807,987 bytes including indexes.
 
 Rosters count distinct players within each competition season. Statistics count season, team, player and source observations. Lineup coverage counts matches with at least one lineup entry, which can be partial. Matches include scheduled fixtures and scored results. Zero table counts indicate coverage gaps. Seasons absent from the fixture archive are omitted.

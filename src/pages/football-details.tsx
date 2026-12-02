@@ -6,6 +6,7 @@ import { DataCard, EmptyState, PageHeading, PageLink, SectionTabs } from '@/comp
 import { FilterSelect } from '@/components/football/filter-select'
 import { FootballFeedState, LiveFixtures, LiveTable, SourceCredit } from '@/components/football/live-data'
 import { FootballChart } from '@/components/football/football-chart'
+import { EntityImage } from '@/components/football/entity-image'
 import { PlayerFinancials } from '@/components/financials/player-financials'
 import { formatFootballTime } from '@/lib/football-display'
 
@@ -21,8 +22,8 @@ const playerColumns = [
   ['player','Player'], ['team','Team'], ['season_key','Season'], ['appearances','Apps'], ['minutes','Minutes'],
   ['goals','Goals'], ['assists','Assists'], ['goals_per_90','Goals / 90'], ['assists_per_90','Assists / 90'],
   ['goals_percentile','Goal percentile'], ['assists_percentile','Assist percentile'], ['expected_goals','xG'],
-  ['expected_assists','xA'], ['passes','Passes'], ['shots','Shots'], ['tackles','Tackles'], ['saves','Saves'],
-  ['methodology','Method'], source, citation,
+  ['expected_assists','xA'], ['passes','Passes'], ['shots','Shots'], ['dribbles','Dribbles'], ['tackles','Tackles'], ['saves','Saves'],
+  ['minutes_method','Minutes method'], ['methodology','Method'], source, citation, ['assists_url','Assists / minutes source'],
 ] as const
 const fixtureColumns = [['home','Home'],['home_goals','HG'],['away_goals','AG'],['away','Away'],['kickoff_at','Kickoff (HKT)'], source] as const
 const standingsColumns = [
@@ -106,25 +107,44 @@ function TeamDetails({ id }: { id: number }) {
 
 function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
   const roster = useFootball<FootballRow>('squads',{player_id:id,limit:50})
-  const recent = roster.rows[0]
+  const [season, setSeason] = useState('')
+  const competitions = useFootball<FootballRow>('competitions',{limit:50},roster.rows.length>1)
+  const names = new Map(competitions.rows.map(item => [item.id, item.name]))
+  const seasonOptions = new Map(roster.rows.map(item => {
+    const name = names.get(item.competition_id)
+    return [String(item.season_id), name ? `${name} · ${item.season_key}` : String(item.season_key)]
+  }))
+  const recent = roster.rows.find(item => item.club_name)
   const birth = typeof row.born_on === 'string' ? row.born_on : ''
   const today = new Intl.DateTimeFormat('sv-SE',{ timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date())
   const age = birth ? Number(today.slice(0,4)) - Number(birth.slice(0,4)) - Number(today.slice(5)<birth.slice(5)) : null
+  const positions: Record<string,string> = { gk:'Goalkeeper', df:'Defender', mf:'Midfielder', fw:'Forward' }
+  const position = typeof row.primary_position==='string' ? positions[row.primary_position] ?? row.primary_position : null
   const profile = [
-    ['Age', age], ['Nationality',row.nationality_code], ['Position',row.primary_position],
-    ['Listed club',recent?.club_name],
+    ['Age', age], ['Nationality',row.nationality_code], ['Position',position],
+    ['Listed club',recent?.club_name], ['Height',row.height_cm ? `${row.height_cm} cm` : null],
   ] as const
   return <>
     <DataCard title="Player profile">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {profile.map(([label,value]) => <div className="min-w-0 break-words" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-sm">{value ?? 'Unavailable'}</dd></div>)}
-      </dl>
-      {recent && <p className="mt-3 text-xs text-muted-foreground">Club snapshot: {recent.season_key}. Transfers may have occurred since publication.</p>}
+      <div className="flex flex-wrap items-start gap-4">
+        <EntityImage kind="players" row={row} />
+        <div className="min-w-0 flex-1 basis-48">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {profile.map(([label,value]) => <div className="min-w-0 break-words" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-sm">{value ?? 'Unavailable'}</dd></div>)}
+          </dl>
+          {recent && <p className="mt-3 text-xs text-muted-foreground">Club snapshot: {recent.season_key}. Transfers may have occurred since publication.</p>}
+          {row.height_cm && row.height_url && <a className="mt-2 inline-block text-xs underline" href={String(row.height_url)}>Height source: {row.height_source}</a>}
+        </div>
+      </div>
     </DataCard>
     <SectionTabs label="Player data views" sections={[
       { id:'statistics',label:'Statistics',content:<DataCard title="Player statistics">
+        {seasonOptions.size > 1 && <div className="mb-3 max-w-xs">
+          <FilterSelect label="Player season" value={season} onChange={setSeason}
+            options={[[ '', 'All seasons' ], ...seasonOptions]} />
+        </div>}
         <p className="mb-3 text-sm text-muted-foreground">Per 90 values require recorded minutes. Percentiles require at least 20 players in the same position, season and source with at least 450 minutes.</p>
-        <LiveTable resource="player-statistics" filters={{player_id:id}} label="Player statistics" columns={playerColumns} empty="No published player statistics available" />
+        <LiveTable resource="player-statistics" filters={{player_id:id,season_id:season || undefined}} label="Player statistics" columns={playerColumns} empty="No published player statistics available" />
       </DataCard> },
       { id:'squads',label:'Squad history',content:<DataCard title="Squad history"><LiveTable resource="squads" filters={{player_id:id}} label="Squad history" columns={[[ 'season_key','Season' ],[ 'team','Team' ],...squadColumns.slice(1)]} empty="No verified squad entries available" /></DataCard> },
       { id:'financials',label:'Financials',content:<PlayerFinancials/> },
@@ -160,8 +180,11 @@ function MatchDetails({ id,row }: { id:number; row:FootballRow }) {
     <SectionTabs label="Match analysis" sections={[
       { id:'overview',label:'Overview',content:<DataCard title="Goal events"><LiveTable resource="goal-events" filters={match} label="Goal events" columns={[[ 'minute','Minute' ],[ 'added_minute','Added time' ],[ 'event_type','Type' ],[ 'detail','Details' ],source]} empty="No goal events available" /></DataCard> },
       { id:'timeline',label:'Timeline',content:<DataCard title="Match timeline"><LiveTable resource="timeline" filters={match} label="Match timeline" columns={[[ 'minute','Minute' ],[ 'added_minute','Added time' ],[ 'event_type','Event' ],[ 'team','Team' ],[ 'detail','Details' ],source]} empty="No timeline events available" /></DataCard> },
-      { id:'lineups',label:'Lineups',content:<DataCard title="Lineups"><LiveTable resource="lineups" filters={match} label="Match lineups" columns={[[ 'team','Team' ],[ 'player','Player' ],[ 'lineup_role','Role' ],[ 'shirt_number','No.' ],[ 'position','Position' ],source]} empty="No licensed lineup recorded" pageSize={50}/></DataCard> },
-      { id:'statistics',label:'Statistics',content:<DataCard title="Match statistics"><LiveTable resource="match-team-statistics" filters={match} label="Match statistics" columns={[[ 'team','Team' ],[ 'formation','Formation' ],[ 'shots','Shots' ],[ 'possession_pct','Possession %' ],[ 'expected_goals','xG' ],source]} empty="No match statistics or formations available" /></DataCard> },
+      { id:'lineups',label:'Lineups',content:<DataCard title="Lineups"><p className="mb-3 text-sm text-muted-foreground">Shirt numbers and positions may come from the same tournament's squad list.</p><LiveTable resource="lineups" filters={match} label="Match lineups" columns={[[ 'team','Team' ],[ 'player','Player' ],[ 'lineup_role','Role' ],[ 'shirt_number','Squad No.' ],[ 'position','Listed position' ],source]} empty="No licensed lineup recorded" pageSize={50}/></DataCard> },
+      { id:'statistics',label:'Statistics',content:<div className="space-y-4">
+        <DataCard title="Team match statistics"><LiveTable resource="match-team-statistics" filters={match} label="Match statistics" columns={[[ 'team','Team' ],[ 'formation','Formation' ],[ 'shots','Shots' ],[ 'possession_pct','Possession %' ],[ 'expected_goals','xG' ],source]} empty="No team match statistics or formations available" /></DataCard>
+        <DataCard title="Player match statistics"><LiveTable resource="match-player-statistics" filters={match} label="Player match statistics" columns={[[ 'player','Player' ],[ 'team','Team' ],[ 'minutes','Minutes' ],[ 'minutes_method','Minutes method' ],[ 'goals','Goals' ],[ 'assists','Assists' ],source]} empty="No licensed player match statistics available" /></DataCard>
+      </div> },
       { id:'shots',label:'Shot map',content:<DataCard title="Shot map" empty="No licensed shot coordinates are available for this match" /> },
       { id:'h2h',label:'Head-to-head',content:<HeadToHead home={Number(row.home_id)} away={Number(row.away_id)} /> },
     ]}/>
@@ -181,6 +204,7 @@ export function FootballDetails({ kind }: { kind: Kind }) {
       <PageHeading title={title} description={row && kind === 'matches' ? formatFootballTime(row.kickoff_at) : 'Explore available records and source attribution.'} />
       <FootballFeedState {...feed}>
         {row ? <>
+          {(kind === 'teams' || kind === 'leagues') && <EntityImage kind={kind} row={row} />}
           {row.source && <p className="text-xs text-muted-foreground">Data source <SourceCredit source={String(row.source)} /></p>}
           {kind === 'leagues' && <LeagueDetails key={numeric} id={numeric} />}
           {kind === 'teams' && <TeamDetails key={numeric} id={numeric} />}

@@ -66,3 +66,38 @@ test('global search opens a database player profile', async ({ page }) => {
   await record.click()
   await expect(page.getByRole('heading', { name: 'Alex Example' })).toBeVisible()
 })
+
+test('player profile shows source-attributed assists and falls back when a licensed photo fails', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const photo = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/250px-Example.jpg'
+  await page.route(photo, route => route.abort())
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    let data: Record<string, string | number | null>[] = []
+    if (url.pathname.endsWith('/players')) data = [{
+      id: 21, name: 'Example Player', height_cm: 181, primary_position: 'fw',
+      image_url: photo, file_page: 'https://commons.wikimedia.org/wiki/File:Example.jpg',
+      license_url: 'https://creativecommons.org/licenses/by-sa/4.0/', license_name: 'CC BY-SA 4.0',
+    }]
+    if (url.pathname.endsWith('/squads')) data = [
+      { player_id: 21, season_id: 4, season_key: '2024', competition_id: 2, club_name: 'Example Club' },
+      { player_id: 21, season_id: 3, season_key: '2020', competition_id: 2, club_name: 'Former Club' },
+    ]
+    if (url.pathname.endsWith('/competitions')) data = [{ id: 2, name: 'Example Cup' }]
+    if (url.pathname.endsWith('/player-statistics') && url.searchParams.get('season_id') === '4') data = [{
+      player_id: 21, player: 'Example Player', season_key: '2024', goals: null, assists: 4,
+      assists_url: 'https://en.wikipedia.org/wiki/UEFA_Euro_2024_statistics?oldid=1368094475',
+    }]
+    await route.fulfill({ json: { data, hasMore: false } })
+  })
+  await page.goto('/players/21')
+  await expect(page.getByText('181 cm')).toBeVisible()
+  await expect(page.locator('main figure svg')).toBeVisible()
+  await expect(page.locator('main figure img')).toHaveCount(0)
+  await page.getByLabel('Player season').selectOption('4')
+  const statistics = page.getByRole('table', { name: 'Player statistics' })
+  await expect(statistics.getByRole('cell', { name: '4', exact: true })).toBeVisible()
+  await expect(statistics.getByRole('link', { name: 'Source revision' })).toHaveAttribute('href', /oldid=1368094475/)
+  await expect(statistics.getByRole('cell', { name: '—', exact: true }).first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

@@ -46,3 +46,14 @@ Apply the core football SQL migrations and record the checksums before running t
 Club snapshots and season statistics adapt Wikipedia text under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) with Wikidata identities and birth dates under CC0. The API serves source revision links. Historical international squad names and data are adapted from the linked Wikipedia revisions under the same terms. World Cup lineups and match event facts come from OpenFootball under CC0. Player images, club artwork, and unattributed statistics are outside these imports.
 
 Historical squad membership is a snapshot. Imported club player statistics are published Wikipedia observations with exact season and club mappings. Unknown values are null. Calculated standings require a complete double round robin fixture list. They use available completed scores, with no official deductions or competition-specific tie breakers. Knockout and split formats do not receive a calculated league table.
+
+## Player enrichment
+
+Apply migrations `20261202000800` and `20261202000900` before publishing the upgraded API. Run these optional jobs with the private database connection and the pinned club archive from the previous section.
+
+    python -B scripts/football_tournament_stats.py
+    python -B scripts/football_player_media.py --archive /path/to/openfootballbase-data.tar.gz --cache /path/outside-git/commons-metadata.json
+
+The tournament job links explicit published observations to unique identities within an edition. Unlisted assists stay null. Lineup-derived World Cup playing time excludes stoppage time and is aggregated only for teams with coherent time records for every scored match in the archive.
+
+The media job matches player Wikidata IDs and exact club placements, then checks the Commons file page, reuse license, author and restrictions before writing image URLs. It stores attribution metadata without downloading images to the database. Reruns resume from the local cache. Use `--max-requests` to bound new checks or `--store-only` to retry database writes using cached checks. See the [quality audit](../../phase-4-quality-audit.md) for source revisions and coverage.
