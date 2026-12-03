@@ -34,10 +34,10 @@ export function AnalyticsFilters({ league = false, minutes = false, position, on
   })
   return (
     <div className={filterGrid}>
-      <FilterSelect label="Season" options={[[ '', 'All seasons' ], ...seasonFeed.rows.map((row) => [String(row.id), String(row.season_key)] as const)]}
+      <FilterSelect label="Season" options={[[ '', 'All seasons' ], ...seasonFeed.rows.map((row) => [String(row.id), String(row.season_label ?? row.season_key)] as const)]}
         value={season ?? localSeason} onChange={(value) => { (onSeasonChange ?? setLocalSeason)(value) }} />
-      <FilterSelect label={league ? 'League' : 'Competition'} options={[[ '', league ? 'All leagues' : 'All competitions' ], ...competitionOptions]}
-        value={selectedCompetition} onChange={(value) => { (onCompetitionChange ?? setLocalCompetition)(value); (onSeasonChange ?? setLocalSeason)('') }} />
+      {competitionOptions.length > 1 && <FilterSelect label={league ? 'League' : 'Competition'} options={[[ '', league ? 'All leagues' : 'All competitions' ], ...competitionOptions]}
+        value={selectedCompetition} onChange={(value) => { (onCompetitionChange ?? setLocalCompetition)(value); (onSeasonChange ?? setLocalSeason)('') }} />}
       <FilterSelect label="Position" options={positions} value={position ?? localPosition} onChange={onPositionChange ?? setLocalPosition} />
       {minutes && <NumberFilter label="Minimum minutes" value={minimumMinutes ?? localMinutes} onChange={onMinimumMinutesChange ?? setLocalMinutes} />}
     </div>

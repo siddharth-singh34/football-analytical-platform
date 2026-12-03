@@ -6,7 +6,7 @@ Build the frontend with `npm ci` and `npm run build`. The Worker serves `dist/` 
 
 Apply pending SQL migrations in version order and record their exact file SHA-256 values in `football.schema_migrations`, using the existing migration ledger. The private `football` schema stays off the Data API. Add only `football_api` to Supabase's exposed schemas. That schema contains curated sports views, with access through the anonymous Data API role and a restricted, non-login view owner. None of the financial tables, ingest logs or provider IDs are exposed.
 
-Configure the new `football_ingest` role as a LOGIN with a strong generated password in Supabase. Its policies allow the scheduled OpenLigaDB feed to write its own rows. Keep the password out of SQL files, browser code and shell history. On the shared pooler use the username `football_ingest.<project-ref>` and transaction port 6543. GitHub receives its own credential.
+Use a dedicated LOGIN that inherits the restricted `football_fixture_refresh` role on the transaction pooler. Store this credential only in the GitHub Actions secret. The public database views enforce the configured league and minimum season on search, directories, detail endpoints and direct IDs. Keep `football_archive` and `football` private.
 
 ## Manual settings
 
@@ -17,9 +17,7 @@ Configure the new `football_ingest` role as a LOGIN with a strong generated pass
 | GitHub Actions secret | `INGEST_DATABASE_URL` | Restricted ingest transaction-pooler URL |
 | GitHub Actions variable | `FOOTBALL_UPDATES_ENABLED` | Set to `true` when the database role and migrations are ready |
 
-The Worker needs neither a PostgreSQL password nor a Supabase secret/service-role key. The refresh workflow needs neither commercial football API key. It polls licensed OpenLigaDB near scheduled matches, backs off for six days in quiet periods, and reloads only when the provider marker changes. Each active refresh makes at most two provider requests. It reports calls and storage per run; writes stop at 450 MB and warn at 350 MB. Pinned OpenFootball archives remain manual because they are immutable inputs. The current automation covers the configured Champions League season. Update the season configuration when a new licensed feed is approved.
-
-OpenFootball is CC0. Show the OpenLigaDB credit for its records and review ODbL terms before redistributing database extracts. Official standings, detailed player data and financial data remain unavailable when the underlying source has no rows.
+The updater uses licensed OpenFootball files with revision checks and the reviewed OpenFootballBase release, plus bounded Wikidata/Commons checks. The previous OpenLigaDB updater remains available for future expansion. The [V1 coverage and roadmap](../premier-league-v1.md) documents update limits and source attribution.
 
 ## Read API
 

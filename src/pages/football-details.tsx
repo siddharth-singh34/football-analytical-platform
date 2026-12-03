@@ -17,14 +17,14 @@ const resourceFor = { leagues: 'competitions', teams: 'teams', players: 'players
 const source = ['source','Provider'] as const
 const citation = ['attribution_url','Attribution'] as const
 const teamColumns = [['team','Team'], ['played','Played'], ['goals_for','Goals for'], ['goals_against','Goals against'], ['clean_sheets','Clean sheets'], source] as const
-const squadColumns = [['player','Player'], ['shirt_number','No.'], ['position','Position'], ['nationality_code','Nationality'], ['club_name','Listed club'], source, citation] as const
+const squadColumns = [['player','Player'], ['shirt_number','No.'], ['position','Position'], ['nationality_code','Nationality'], ['club_name','Listed club'], ['membership_method','Evidence'], source, citation] as const
 const playerColumns = [
-  ['player','Player'], ['team','Team'], ['competition','Competition'], ['season_label','Season'], ['appearances','Apps'], ['minutes','Minutes'],
+  ['player','Player'], ['team','Team'], ['competition','Competition'], ['season_label','Season'], ['appearances','Apps'], ['starts','Starts'], ['minutes','Minutes'],
   ['goals','Goals'], ['assists','Assists'], ['goals_per_90','Goals / 90'], ['assists_per_90','Assists / 90'],
   ['goals_percentile','Goal percentile'], ['assists_percentile','Assist percentile'], ['expected_goals','xG'],
   ['expected_assists','xA'], ['passes','Passes'], ['shots','Shots'], ['dribbles','Dribbles'], ['tackles','Tackles'], ['saves','Saves'],
   ['minutes_method','Minutes method'], ['methodology','Method'], source, ['last_updated','Updated (HKT)'], citation,
-  ['assists_url','Assist source'], ['minutes_url','Minutes source'],
+  ['assists_url','Assist source'], ['minutes_url','Minutes source'], ['rate_goals_url','Goals / 90 numerator source'], ['rate_assists_url','Assists / 90 numerator source'],
 ] as const
 const matchLogColumns = [
   ['kickoff_at','Kickoff (HKT)'], ['match','Match'], ['competition','Competition'], ['season_label','Season'], ['score','Score'],
@@ -113,11 +113,13 @@ function TeamDetails({ id }: { id: number }) {
 function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
   const roster = useFootball<FootballRow>('squads',{player_id:id,limit:50})
   const [season, setSeason] = useState('')
-  const seasonOptions = new Map(roster.rows.map(item => {
+  const stats = useFootball<FootballRow>('player-statistics',{player_id:id,limit:50})
+  const activity = [...roster.rows,...stats.rows].sort((a,b) => Number(b.start_year)-Number(a.start_year))
+  const seasonOptions = new Map(activity.map(item => {
     const label = item.season_label ?? item.season_key
     return [String(item.season_id), item.competition ? `${item.competition} · ${label}` : String(label)]
   }))
-  const recent = roster.rows.find(item => item.club_name)
+  const recent = activity.find(item => item.team)
   const birth = typeof row.born_on === 'string' ? row.born_on : ''
   const today = new Intl.DateTimeFormat('sv-SE',{ timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date())
   const age = birth ? Number(today.slice(0,4)) - Number(birth.slice(0,4)) - Number(today.slice(5)<birth.slice(5)) : null
@@ -125,7 +127,7 @@ function PlayerDetails({ id, row }: { id:number; row:FootballRow }) {
   const position = typeof row.primary_position==='string' ? positions[row.primary_position] ?? row.primary_position : null
   const profile = [
     ['Age', age], ['Nationality',row.nationality_code], ['Position',position],
-    ['Listed club',recent?.club_name], ['Height',row.height_cm ? `${row.height_cm} cm` : null],
+    ['Listed club',recent?.team], ['Height',row.height_cm ? `${row.height_cm} cm` : null],
   ] as const
   return <>
     <DataCard title="Player profile">

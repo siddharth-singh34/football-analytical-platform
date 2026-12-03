@@ -161,7 +161,7 @@ test('touch targets and active tabs fit a narrow mobile viewport', async ({ brow
     await expect(active).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tablist').evaluate((list) => list.parentElement?.scrollIntoView({ block: 'center' }))
     await expect(active).toBeInViewport({ ratio: 1 })
-    for (const control of [active, page.getByRole('button', { name: 'Open navigation' }), page.getByRole('button', { name: 'Search players, teams, leagues' })]) {
+    for (const control of [active, page.getByRole('button', { name: 'Open navigation' }), page.getByRole('button', { name: 'Search Premier League records' })]) {
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     await page.goto('/rankings')

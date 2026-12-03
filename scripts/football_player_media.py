@@ -256,7 +256,7 @@ def wikidata_players(conn, limit):
       """,(limit,)).fetchall()
 
 
-def wikidata_portraits(players):
+def wikidata_portraits(players, strict=False):
     """Use the structured P18 claim only as a candidate for Commons verification."""
     output=[]
     for batch in batched(players,35):
@@ -279,9 +279,13 @@ def wikidata_portraits(players):
                         break
                     time.sleep(max(5*(2**attempt),int(retry) if retry.isdecimal() else 0))
         except (HTTPError, URLError, TimeoutError, ConnectionResetError) as e:
+            if strict:
+                raise
             print('Wikidata paused:',type(e).__name__,getattr(e,'code',None),flush=True)
             break
         if error:
+            if strict:
+                raise ValueError('Wikidata requested a pause')
             print('Wikidata paused:',error,flush=True)
             break
         for qid,pid,year in batch:

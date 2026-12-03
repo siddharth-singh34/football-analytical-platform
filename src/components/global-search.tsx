@@ -64,7 +64,7 @@ export function GlobalSearch() {
         <Dialog.Trigger asChild>
           <Button variant="outline" aria-keyshortcuts="Control+K Meta+K" className="h-11 w-full justify-start gap-2.5 bg-background/60 px-3 text-muted-foreground sm:pr-28">
             <Search aria-hidden="true" className="size-4" />
-          <span className="min-w-0 flex-1 truncate text-left">Search players, teams, leagues</span>
+          <span className="min-w-0 flex-1 truncate text-left">Search Premier League records</span>
           </Button>
         </Dialog.Trigger>
         <kbd aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 font-sans text-[10px] sm:inline">Ctrl / Cmd K</kbd>
@@ -79,7 +79,7 @@ export function GlobalSearch() {
             <input
               aria-label="Find a page"
               type="search"
-              placeholder="Find a player, team, league or page..."
+              placeholder="Find a player, club or page..."
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {

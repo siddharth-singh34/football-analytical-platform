@@ -5,7 +5,8 @@ on:
     # GitHub cron uses UTC. 22:17 UTC is 06:17 HKT the next day.
     - cron: '17 22 * * *'
     # 07:17 UTC is 15:17 HKT.
-    - cron: '17 7 * * *'
+    - cron: '17 7 * * 0,2-6'
+    - cron: '17 7 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -37,4 +38,15 @@ jobs:
           set -euo pipefail
           export FOOTBALL_SUPABASE_CA="$RUNNER_TEMP/supabase-ca.crt"
           curl --fail --silent --show-error --proto '=https' --output "$FOOTBALL_SUPABASE_CA" https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
-          python -B scripts/football_scheduled_update.py
+          python -B scripts/football_public_refresh.py
+      - name: Refresh reviewed player archive on Mondays and manual runs
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 7 * * 1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOOTBALL_SUPABASE_CA="$RUNNER_TEMP/supabase-ca.crt"
+          python -m pip install 'duckdb>=1.4,<2'
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 60000000 \
+            -o "$RUNNER_TEMP/player-archive.tar.gz" https://github.com/florentfougeres/OpenFootballBase-Data/releases/download/data-1.38.0/openfootballbase-data.tar.gz
+          python -B scripts/football_public_players.py --archive "$RUNNER_TEMP/player-archive.tar.gz"
+          python -B scripts/football_public_portraits.py

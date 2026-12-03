@@ -1,5 +1,19 @@
 import { expect, test } from '@playwright/test'
 
+test('single-league navigation and analytics omit redundant competition controls', async ({ page }) => {
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {
+    data: route.request().url().includes('/competitions?') ? [{id: 7, name: 'Premier League'}] : [],
+    hasMore: false,
+  } }))
+  await page.goto('/')
+  await expect(page.getByText('Version 1 · Premier League')).toBeVisible()
+  for (const path of ['/teams','/leagues','/compare','/rankings','/scouting']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', {level: 1})).toBeVisible()
+    await expect(page.getByRole('combobox', {name: /^(League|Competition|Competition type)$/})).toHaveCount(0)
+  }
+})
+
 test('live results navigate to source-attributed match, and unavailable scores stay unknown', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.route('**/api/v1/**', async (route) => {
@@ -59,7 +73,7 @@ test('global search opens a database player profile', async ({ page }) => {
     await route.fulfill({ json: { data, hasMore: false } })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: /Search players, teams, leagues/ }).click()
+  await page.getByRole('button', { name: /Search Premier League records/ }).click()
   await page.getByRole('searchbox', { name: 'Find a page' }).fill('Alex')
   const record = page.getByRole('link', { name: /Alex Example player/ })
   await record.waitFor()

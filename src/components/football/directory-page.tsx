@@ -17,22 +17,22 @@ type DirectoryKind = 'players' | 'teams' | 'matches' | 'leagues'
 const directories = {
   players: {
     title: 'Players', singular: 'player', icon: UsersRound, filterLabel: 'Position',
-    description: 'Find players by name or position, then explore their profiles and performance.',
+    description: 'Find Premier League players by name or position, then explore their profiles and performance.',
     choices: positions,
   },
   teams: {
     title: 'Teams', singular: 'team', icon: Shield, filterLabel: 'Competition',
-    description: 'Browse clubs and find squad, results, and tactical information.',
+    description: 'Browse current and former Premier League clubs and their season squads.',
     choices: [['', 'All competitions']],
   },
   matches: {
     title: 'Matches', singular: 'match', icon: CalendarDays, filterLabel: 'Match status',
-    description: 'Browse upcoming fixtures and completed results.',
+    description: 'Browse Premier League fixtures and completed results in Hong Kong time.',
     choices: [['', 'All statuses'], ['fixture', 'Upcoming'], ['result', 'Completed']],
   },
   leagues: {
     title: 'Leagues', singular: 'league', icon: Trophy, filterLabel: 'Competition type',
-    description: 'Browse football competitions, season tables, and statistical leaders.',
+    description: 'Explore the Premier League season archives, standings and statistical leaders.',
     choices: [['', 'All competition types'], ['league', 'League'], ['cup', 'Cup']],
   },
 } satisfies Record<DirectoryKind, { title: string; singular: string; icon: typeof Shield; filterLabel: string; description: string; choices: readonly FilterOption[] }>
@@ -46,7 +46,9 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
   const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
   const filterKey = kind === 'matches' ? 'status' : 'filter'
-  const filter = params.get(filterKey) ?? ''
+  const competitions = useFootball<FootballRow>('competitions', { limit: 50 }, kind === 'teams' || kind === 'leagues')
+  const showFilter = !['teams','leagues'].includes(kind) || competitions.rows.length > 1
+  const filter = showFilter ? params.get(filterKey) ?? '' : ''
 
   function setFilter(value: string) {
     setPage(1)
@@ -61,7 +63,6 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
   const country = /^[a-z]{2,3}(?:-[a-z]{3})?$/i.test(nationality.trim()) ? nationality.trim() : undefined
   const resource = kind === 'matches' ? (filter === 'result' ? 'results' : 'fixtures')
     : kind === 'leagues' ? 'competitions' : kind === 'teams' && filter ? 'competition-teams' : kind
-  const competitions = useFootball<FootballRow>('competitions', { limit: 50 }, kind === 'teams')
   const feed = useFootball<FootballRow>(resource, {
     q, page, limit: 20,
     position: kind === 'players' ? filter : undefined,
@@ -88,7 +89,7 @@ export function DirectoryPage({ kind }: { kind: DirectoryKind }) {
               <Input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} maxLength={60} placeholder={`Search ${kind}`} className="h-10 bg-background pl-9 text-base sm:text-sm" />
             </span>
           </label>
-          <FilterSelect label={config.filterLabel} options={filterOptions} value={filter} onChange={setFilter} />
+          {showFilter && <FilterSelect label={config.filterLabel} options={filterOptions} value={filter} onChange={setFilter} />}
           {kind === 'players' && <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
             Nationality code
             <Input value={nationality} placeholder="e.g. ENG or FR" maxLength={6} onChange={(event) => {

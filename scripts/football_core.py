@@ -428,7 +428,7 @@ def main():
         print('World Cup archive',stage_rosters(conn,wc_rows,wc_stats,'openfootball',WC_REF,lineups,events))
         source,update=source_update(conn,'openfootball','core/calculated-standings','Scored regular-season results')
         sql=(ROOT/'scripts/football_ingestion/calculated_standings.sql').read_text(encoding='utf-8-sig')
-        print('Calculated standings rows changed',conn.execute(sql,{'source':source,'update':update}).rowcount)
+        print('Calculated standings rows changed',conn.execute(sql,{'source':source,'update':update,'season':None}).rowcount)
         finished(conn,update)
         print('Database bytes',check_storage(conn))
 

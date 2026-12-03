@@ -10,6 +10,7 @@ with pairs as (
   join football.season_teams at on at.season_id=m.season_id and at.team_id=a.team_id
   left join football.data_updates u on (u.source_id,u.id)=(m.source_id,m.update_id)
   where c.slug in ('pl','pd','bl1','sa','fl1','elc','ded','ppl','bsa')
+    and (%(season)s::bigint is null or m.season_id=%(season)s)
     and m.source_id=%(source)s and h.source_id=%(source)s and a.source_id=%(source)s
     and m.round_label ~* '^matchday [0-9]+$'
 ), scheduled_teams as (

@@ -307,12 +307,13 @@ def save_published(conn,season,data,citation):
     return len(rows),count
 
 
-def load_details():
+def load_details(scopes=None):
     details={}
-    for repo in dict.fromkeys(spec[0] for spec in DETAILS.values()):
+    selected={key:spec for key,spec in DETAILS.items() if scopes is None or key in scopes}
+    for repo in dict.fromkeys(spec[0] for spec in selected.values()):
         pin=SNAPSHOTS[repo]
         with download(repo,pin) as archive:
-            for scope,(source,path,expected) in DETAILS.items():
+            for scope,(source,path,expected) in selected.items():
                 if source!=repo:
                     continue
                 fixtures=json.loads(archive.read(f'{repo}-{pin}/{path}'))['matches']
@@ -341,8 +342,11 @@ def reconcile_details(conn, season, year, fixtures, reference, competition):
         return teams.get(aliases.get(key,key))
 
     roster=[dict(team=tid,name=name,ident=slug,player_id=pid) for tid,name,slug,pid in conn.execute("""
-       select distinct ps.team_id,p.name,substr(p.slug,6),p.id from football.player_squads ps
-       join football.players p on p.id=ps.player_id where ps.season_id=%s""",(season,))]
+       select ps.team_id,p.name,substr(p.slug,6),p.id from (
+         select team_id,player_id from football.player_squads where season_id=%s
+         union select team_id,player_id from football.player_season_statistics where season_id=%s
+           and appearances>0 and extra_metrics->>'attribution_url' is not null
+       ) ps join football.players p on p.id=ps.player_id""",(season,season))]
     source,update=source_update(conn,'openfootball','core/verified-fixture-detail',reference)
     slots=defaultdict(list)
     for mid,ko,day,home,away,hg,ag,code,round_label in conn.execute("""
@@ -405,8 +409,13 @@ def reconcile_details(conn, season, year, fixtures, reference, competition):
 
 
 def main():
-    wiki={scope:fetch_published(*spec, scope[1]) for scope,spec in PUBLISHED.items()}
-    details=load_details()
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--competition',choices=sorted({key[0] for key in PUBLISHED|DETAILS}))
+    args=parser.parse_args()
+    wiki={scope:fetch_published(*spec, scope[1]) for scope,spec in PUBLISHED.items()
+          if not args.competition or scope[0]==args.competition}
+    details=load_details({key for key in DETAILS if key[0]==args.competition} if args.competition else None)
     with connect(read_secret('DATABASE_URL'),6543) as conn,conn.transaction():
         verify_foundation(conn,ROOT,required=('20261202001100',))
         conn.execute("set local lock_timeout='5s'")

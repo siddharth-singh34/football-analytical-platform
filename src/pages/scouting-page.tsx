@@ -5,6 +5,7 @@ import { AnalyticsFilters, NumberFilter } from '@/components/analytics/filters'
 import { DataCard, PageHeading, PageLink, SectionTabs } from '@/components/football/presentation'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { StatTable } from '@/components/football/stat-table'
 import { useFootball } from '@/hooks/use-football'
 import type { FootballRow } from '@/hooks/use-football'
@@ -66,7 +67,8 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
   const [competition, setCompetition] = useState('')
   const [season, setSeason] = useState('')
   const [minimumMinutes, setMinimumMinutes] = useState('')
-  const players = useFootball<FootballRow>('players', { limit: 50 })
+  const [playerQuery, setPlayerQuery] = useState('')
+  const players = useFootball<FootballRow>('players', { limit: 50, q: playerQuery.trim() || undefined, position: position || undefined })
   const eligible = useFootball<FootballRow>('player-statistics', {
     limit: 20,
     position: position || undefined,
@@ -88,6 +90,8 @@ export function ScoutingPage({ similar = noCandidates, replacements = noCandidat
       <PageHeading title="Scouting" description="Set criteria for finding similar players, evaluating replacement candidates, or discovering young talent." action={<PageLink to="/compare">Open player comparison</PageLink>} />
       <DataCard title="Scouting criteria">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="grid gap-1 text-sm">Find a target by name<Input type="search" maxLength={60}
+            value={playerQuery} onChange={e => { setPlayerQuery(e.target.value); setTarget('') }} /></label>
           <FilterSelect label="Target player" value={target} onChange={setTarget}
             options={[[ '', players.rows.length ? 'Select a player' : 'No players available' ], ...players.rows.map((row) => [String(row.id), String(row.name)] as const)]} />
           <NumberFilter label="Maximum age" />

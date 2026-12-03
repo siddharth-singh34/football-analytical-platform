@@ -38,11 +38,10 @@ function PreviewHeader({ back, title, icon: Icon, image, children, actions }: {
   )
 }
 
-function ProfileFilters({ competition = false }: { competition?: boolean }) {
+function ProfileFilters() {
   return (
     <div className="grid w-full gap-3 sm:max-w-sm sm:grid-cols-2">
       <FilterSelect label="Season" options={[[ '', 'All seasons' ]]} />
-      {competition && <FilterSelect label="Competition" options={[[ '', 'All competitions' ]]} />}
     </div>
   )
 }
@@ -100,7 +99,7 @@ export function PlayerPreview() {
       }>
         <MissingFields labels={['Nationality', 'Position', 'Club']} />
       </PreviewHeader>
-      <ProfileFilters competition />
+      <ProfileFilters />
       <SectionTabs label="Player profile views" sections={[
         { id: 'overview', label: 'Overview', content: <div className={panelGrid}><DataCard title="Key statistics" empty="No player statistics available" /><TrendCard title="Performance radar" radar /></div> },
         { id: 'statistics', label: 'Statistics', content: statistics },

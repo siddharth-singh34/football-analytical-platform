@@ -172,7 +172,9 @@ export default {
 
     url.searchParams.sort()
     const cache = globalThis.caches?.default
-    const key = new Request(url, { method: 'GET' })
+    const cacheUrl = new URL(url)
+    cacheUrl.searchParams.set('_scope', 'public-v1')
+    const key = new Request(cacheUrl, { method: 'GET' })
     try {
       const hit = await cache?.match(key)
       if (hit) return hit

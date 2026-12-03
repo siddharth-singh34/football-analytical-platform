@@ -33,9 +33,9 @@ export function HomePage() {
     <div className="space-y-5">
       <section className="grid items-center gap-5 overflow-hidden rounded-xl border bg-card/85 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)]">
         <div>
-          <p className="mb-2 text-xs font-semibold tracking-widest text-primary-text uppercase">Football Analytics</p>
+          <p className="mb-2 text-xs font-semibold tracking-widest text-primary-text uppercase">Version 1 · Premier League</p>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Football overview</h1>
-          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Follow results, fixtures, league standings, and performance from one workspace.</p>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Explore Premier League clubs, players and matches from 2020/21. Player statistics show verified observations only.</p>
           <nav aria-label="Analytics shortcuts" className="mt-5 flex flex-wrap gap-2">
             {shortcuts.map(({ label, path, icon: Icon }) => (
               <Link key={path} to={path} className="flex items-center gap-2 rounded-lg border bg-background/80 px-3 py-2 text-sm font-medium transition-colors hover:border-primary/60 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring">
@@ -53,7 +53,7 @@ export function HomePage() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <DataCard title="League standings" action={<PageLink to="/leagues">Browse leagues</PageLink>}>
+        <DataCard title="League standings" action={<PageLink to="/leagues">League dashboard</PageLink>}>
           <OverviewStandings />
         </DataCard>
         <DataCard title="Player season statistics" action={<PageLink to="/players">Browse players</PageLink>}><LiveTable resource="player-statistics" label="Player season statistics" columns={[[ "player","Player" ],[ "goals","Goals" ],[ "assists","Assists" ]]} empty="No player performance data available" /></DataCard>

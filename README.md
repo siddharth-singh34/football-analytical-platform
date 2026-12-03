@@ -1,6 +1,6 @@
 # Football Analytics Platform
 
-A frontend preview for browsing football, comparing players, configuring rankings, and exploring scouting workflows.
+Version 1 covers the Premier League from 2020/21. Browse clubs, players, fixtures, results and calculated standings in Hong Kong time. [Coverage by season and the ten-phase roadmap](premier-league-v1.md).
 
 ## Local development
 
@@ -47,19 +47,19 @@ Install the Python dependencies with `python -m pip install -r requirements.txt`
 
 ## Data sources and coverage
 
-The Phase 4 remediation verified fixtures in all 74 expected competition-seasons across the 12 competitions from 2020 onward. Pinned OpenFootball snapshots (CC0) provide most fixtures and scores, plus derived domestic team totals and selected player events. The licensed OpenLigaDB Champions League feed (ODbL 1.0) adds fixtures and goal events with attribution. See [OpenFootball licensing](https://github.com/openfootball/football.json/blob/master/LICENSE.md) and [OpenLigaDB licensing](https://www.openligadb.de/en/license) for reuse terms.
+The public scope is configured in `football.public_competition_scope` with a competition slug and first season. Current and former Premier League clubs appear through their season memberships. The private database retains all 12 competitions and their existing importers. Public PostgREST views enforce the same scope for direct IDs, search, statistics and pagination.
 
-Player profiles show their competition, full season label, source, update time, and a match log where appearances or events are covered. Profiles display attributed Wikimedia Commons photos and heights where verified. Published assists cover selected Euro and World Cup players. Lineup-derived minutes cover selected World Cup and pilot league matches. The [Phase 4 remediation report](phase-4-remediation.md) records the exact imports, source permissions and remaining gaps.
+OpenFootball provides CC0 fixtures and detailed 2025/26 records. Cited Wikipedia observations from OpenFootballBase provide player identities and season statistics. Commons supplies file-level licensed portraits. Assists and advanced data remain unavailable in V1. See the [V1 audit and roadmap](premier-league-v1.md) and [multi-competition archive baseline](phase-4-remediation.md).
 
 ## Backend preview and scheduled refresh
 
 The Cloudflare Worker serves the SPA and the allow-listed, read-only `/api/v1/` endpoints. It reads only curated views from the private Supabase football schema using a publishable key held as a Worker secret. It never uses an administrative database credential. Search, directory filters, record profiles, standings, match events and provider update timestamps come from database records. Missing values remain unavailable; comparison scores, rankings, similarity results, advanced statistics and financial figures are not computed without suitable data.
 
-To enable the existing licensed Champions League refresh, apply pending Supabase migrations and configure these GitHub repository settings manually:
+The hosted updater uses these GitHub repository settings after the versioned migrations are applied.
 
 | Setting | Type | Purpose |
 | --- | --- | --- |
-| `INGEST_DATABASE_URL` | Actions secret | Restricted `football_ingest` transaction-pooler credential |
+| `INGEST_DATABASE_URL` | Actions secret | Dedicated login inheriting only `football_fixture_refresh` |
 | `FOOTBALL_UPDATES_ENABLED` | Actions variable | Set to `true` after the role and migrations are verified |
 
 Configure these Cloudflare Worker settings before deployment:
@@ -69,6 +69,6 @@ Configure these Cloudflare Worker settings before deployment:
 | `SUPABASE_URL` | Worker variable | HTTPS Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Worker secret | Publishable key scoped to the curated anonymous read API |
 
-No football provider key or Supabase admin/service-role credential belongs in GitHub Actions, Cloudflare or the frontend bundle. The schedule wakes twice daily; the updater makes no provider request during the quiet backoff, polls a change marker near matches and downloads fixtures only when that marker changes. This currently refreshes only the configured Champions League feed. Other competitions use pinned, manually refreshed open snapshots. No paid plan is required, subject to Cloudflare, GitHub Actions and Supabase free-tier limits.
+GitHub Actions checks the OpenFootball fixture revision at 06:17 and 15:17 HKT and downloads the season file only on change. Monday afternoon and manual runs also check the pinned player archive and advance the Commons portrait checkpoint. Fixture, player and portrait imports use the restricted login. New seasons need verified fixture membership before scheduled score updates can run. New player archive releases and detailed lineup archives require a source review. Storage warnings start at 350 MB and imports pause at 450 MB.
 
 For worker and data-pipeline checks, use `npm run test:worker` and `npm run test:python`. Local Python tests require the minimal packages in `requirements.txt`. `npm test` runs the browser tests after installing Playwright's Chromium browser. Vite's development server does not host Worker routes; configure local Wrangler bindings for an end-to-end API session.

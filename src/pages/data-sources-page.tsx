@@ -13,7 +13,7 @@ export function DataSourcesPage() {
           <Database className="mt-0.5 size-5 shrink-0 text-primary-text" aria-hidden="true" />
           <div>
             <p className="text-sm font-medium">Football records and source attribution</p>
-            <p className="mt-1 text-sm text-muted-foreground">Football records and analytics depend on a verified data source.</p>
+            <p className="mt-1 text-sm text-muted-foreground">V1 covers the Premier League from 2020/21. League assists and advanced metrics remain unavailable where a reusable source has not been verified.</p>
           </div>
         </div>
 
@@ -31,7 +31,7 @@ export function DataSourcesPage() {
             </dl>
           </DataCard>
           <DataCard title="Licensing">
-            <p className="text-sm leading-relaxed text-muted-foreground">OpenFootball records are CC0. OpenLigaDB records carry ODbL conditions. Adapted squad and player statistics cite Wikipedia revisions under CC BY-SA 4.0. Wikidata identities are CC0.</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">OpenFootball records are CC0. Adapted squad and player statistics cite Wikipedia revisions under CC BY-SA 4.0. Wikidata identities are CC0.</p>
           </DataCard>
         </div>
       </div>

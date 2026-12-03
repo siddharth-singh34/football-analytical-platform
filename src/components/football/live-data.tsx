@@ -77,7 +77,7 @@ export function LiveTable({ resource, filters = {}, label, columns, empty, pageS
         if ((column === 'home' || column === 'away') && value && row.id) return <Link className="underline" to={`/matches/${row.id}`}>{value}</Link>
         if (column === 'player' && value && row.player_id) return <Link className="underline" to={`/players/${row.player_id}`}>{value}</Link>
         if (column === 'team' && value && row.team_id) return <Link className="underline" to={`/teams/${row.team_id}`}>{value}</Link>
-        if (['attribution_url','assists_url','minutes_url'].includes(column) && typeof value === 'string' && /^https:\/\//.test(value)) return <a className="underline" href={value}>Source revision</a>
+          if (['attribution_url','assists_url','minutes_url','rate_goals_url','rate_assists_url'].includes(column) && typeof value === 'string' && /^https:\/\//.test(value)) return <a className="underline" href={value}>Source revision</a>
         return value
       }} />
       {(page > 1 || feed.hasMore) && <div className="mt-3 flex flex-wrap items-center gap-2">

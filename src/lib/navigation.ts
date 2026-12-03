@@ -11,7 +11,7 @@ export const navigation = [
       { path: '/players', label: 'Players', icon: UsersRound, description: 'Explore player profiles and performance.' },
       { path: '/teams', label: 'Teams', icon: Shield, description: 'Explore team profiles and results.' },
       { path: '/matches', label: 'Matches', icon: CalendarDays, description: 'Browse fixtures and match analysis.' },
-      { path: '/leagues', label: 'Leagues', icon: Trophy, description: 'Explore competitions and standings.' },
+      { path: '/leagues', label: 'Premier League', icon: Trophy, description: 'Explore seasons, standings and league leaders.' },
     ],
   },
   {
