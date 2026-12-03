@@ -1,11 +1,12 @@
 """Check the next batch of active player identities, most recent seasons first."""
 import json
 from itertools import batched
+from urllib.error import HTTPError
 
 from football_core import source_update, finished
 from football_ingest import read_secret
 from football_ingestion.database import check_storage, connect
-from football_player_media import fetch_commons, store_images, wikidata_portraits
+from football_player_media import MediaBackoff, fetch_commons, store_images, wikidata_portraits
 
 
 def run(conn, limit=140):
@@ -22,10 +23,16 @@ def run(conn, limit=140):
       where d.code='openfootballbase' and e.external_id ~ '^Q[1-9][0-9]*$' and p.image_url is null
         and (a.latest<%s or (a.latest=%s and p.id>%s))
       order by a.latest desc,p.id limit %s""",(year,year,player,limit)).fetchall()
-    images = wikidata_portraits(candidates,strict=True)
-    metadata = {}
-    for titles in batched(list(dict.fromkeys(image[2] for image in images)),35):
-        metadata.update(fetch_commons(titles))
+    try:
+        images = wikidata_portraits(candidates,strict=True)
+        metadata = {}
+        for titles in batched(list(dict.fromkeys(image[2] for image in images)),35):
+            metadata.update(fetch_commons(titles))
+    except (MediaBackoff,HTTPError) as exc:
+        if isinstance(exc,HTTPError) and exc.code not in (429,503):
+            raise
+        print(f'::warning::Portrait refresh deferred ({exc}). The next run resumes from the same identity.')
+        return
     cursor = (candidates[-1][2],candidates[-1][1]) if len(candidates)==limit else (10000,0)
     with conn.transaction():
         check_storage(conn)

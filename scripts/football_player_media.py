@@ -28,6 +28,9 @@ ARCHIVE_CITATION = 'https://github.com/florentfougeres/OpenFootballBase-Data/rel
 OPENFOOTBALL = 'https://github.com/openfootball/players'
 IMAGE_HOSTS = {'upload.wikimedia.org','thumb.wikimedia.org'}
 
+class MediaBackoff(Exception):
+    """The upstream requested a later attempt. Keep the existing cursor."""
+
 
 def file_title(page):
     if not page:
@@ -117,7 +120,7 @@ def fetch_commons(titles):
             if attempt==2:
                 raise
             time.sleep(5+5*attempt)
-    raise ValueError('Commons asked the importer to slow down; resume from the cache')
+    raise MediaBackoff('Commons maxlag')
 
 
 def archive_data(path):
@@ -285,7 +288,9 @@ def wikidata_portraits(players, strict=False):
             break
         if error:
             if strict:
-                raise ValueError('Wikidata requested a pause')
+                if error in {'maxlag','ratelimited','readonly'}:
+                    raise MediaBackoff('Wikidata ' + error)
+                raise ValueError('Wikidata rejected the query: ' + str(error)[:80])
             print('Wikidata paused:',error,flush=True)
             break
         for qid,pid,year in batch:
